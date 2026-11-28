@@ -1722,6 +1722,9 @@
     if (gp.dirty) gpFlush();
   }
   function gpReleaseAll() {
+    // 清掉可能残留的按下高亮，避免切进来时某个键一直是"蓝的"
+    var downs = document.querySelectorAll("#mp-gamepad .down");
+    for (var i = 0; i < downs.length; i++) downs[i].classList.remove("down");
     gp.buttons = {};
     gp.lx = gp.ly = gp.rx = gp.ry = 0;
     gp.lt = gp.rt = 0;
