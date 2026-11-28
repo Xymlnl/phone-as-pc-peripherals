@@ -586,7 +586,7 @@
       setStatus(true, "已连接");
       overlay.classList.add("hidden");
       send({ t: "stats" });
-      send({ t: "prec", on: precOn });
+      send({ t: "prec", on: precOn && document.visibilityState !== "hidden" });
     };
     ws.onclose = function () {
       state.connected = false;
@@ -1019,15 +1019,29 @@
 
   function modeIs(m) { return MODE === m; }
 
+  // 只有"在指针模式"且"页面在前台"时才关掉电脑的鼠标加速，
+  // 页面切到后台（比如你在用电脑）立刻还原，免得影响本机鼠标手感。
+  function syncPrec() {
+    var want = (MODE === "pointer" && document.visibilityState !== "hidden");
+    if (want === precOn) return;
+    precOn = want;
+    send({ t: "prec", on: want });
+  }
+  document.addEventListener("visibilitychange", function () {
+    syncPrec();
+    if (document.visibilityState === "hidden") gpPadState(false);
+    else if (MODE === "gamepad") gpPadState(true);
+  });
+  window.addEventListener("pagehide", function () {
+    send({ t: "prec", on: false });
+    try { gpPadState(false); } catch (e) {}
+  });
+
   function setMode(mode) {
     MODE = mode;
     try { if (window.PMBridge && PMBridge.setMode) PMBridge.setMode(mode); } catch (e) {}
     // 触控板 / 空鼠用相对移动，必须临时关掉系统鼠标加速才能 1:1 跟手
-    var needPrec = (mode === "pointer");
-    if (needPrec !== precOn) {
-      precOn = needPrec;
-      send({ t: "prec", on: needPrec });
-    }
+    syncPrec();
     var btns = dockEl.querySelectorAll("button");
     for (var i = 0; i < btns.length; i++) {
       btns[i].classList.toggle("on", btns[i].getAttribute("data-mode") === mode);
