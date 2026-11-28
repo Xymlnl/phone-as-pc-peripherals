@@ -1,7 +1,7 @@
 """Build the tiny WebView wrapper APK without Android Studio.
 
-Uses the standalone build-tools (aapt2 / d8 / zipalign / apksigner) and the
-JDK bundled with PyCharm, so nothing has to be installed system-wide.
+Uses the standalone build-tools (aapt2 / d8 / zipalign / apksigner) plus a local
+JDK (set JAVA_HOME), so Android Studio is not required.
 """
 from __future__ import annotations
 
