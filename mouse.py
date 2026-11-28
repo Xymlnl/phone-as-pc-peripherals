@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import ctypes
 import ctypes.wintypes as wintypes
+import json
+import os
 import time
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -74,7 +76,12 @@ class PointerTuning:
     """关掉"提高指针精确度"（鼠标加速），否则相对移动会被放大得乱七八糟。
 
     只在触控板 / 空中鼠标这类相对移动模式下临时关掉，切回投屏模式立刻还原。
+    为了防"进程被强杀导致设置回不来"，关掉时把原值写进一个小文件，
+    下次服务启动 / 新客户端连上来时自动还原。
     """
+
+    STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                              "pointer_tuning.json")
 
     def __init__(self):
         self.saved = None
@@ -92,6 +99,7 @@ class PointerTuning:
         if current is None:
             return False
         self.saved = current
+        self._save_state(current)
         target = (ctypes.c_int * 3)(0, 0, 0)
         ok = user32.SystemParametersInfoW(SPI_SETMOUSE, 0, ctypes.byref(target),
                                          SPIF_SENDCHANGE)
@@ -99,10 +107,42 @@ class PointerTuning:
 
     def restore(self):
         if self.saved is None:
+            self.recover()          # 可能是上次进程被强杀留下的
             return
         target = (ctypes.c_int * 3)(*self.saved)
         user32.SystemParametersInfoW(SPI_SETMOUSE, 0, ctypes.byref(target), SPIF_SENDCHANGE)
         self.saved = None
+        self._clear_state()
+
+    # -- 持久化：防止强杀后设置回不去 --
+    def _save_state(self, triple):
+        try:
+            with open(self.STATE_FILE, "w", encoding="utf-8") as fh:
+                json.dump(list(triple), fh)
+        except Exception:
+            pass
+
+    def _clear_state(self):
+        try:
+            os.remove(self.STATE_FILE)
+        except Exception:
+            pass
+
+    def recover(self):
+        """如果上次关掉加速后没还原（进程被强杀），启动时补还原。"""
+        try:
+            with open(self.STATE_FILE, "r", encoding="utf-8") as fh:
+                triple = json.load(fh)
+        except Exception:
+            return False
+        if not (isinstance(triple, list) and len(triple) == 3):
+            self._clear_state()
+            return False
+        saved = self.saved
+        self.saved = [int(v) for v in triple]
+        self.restore()
+        self.saved = None
+        return True
 
 
 pointer_tuning = PointerTuning()

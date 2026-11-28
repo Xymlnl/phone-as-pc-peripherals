@@ -434,6 +434,10 @@ class ViewerHandler(BaseHTTPRequestHandler):
                    "mode": app.controller.mode, "device": mon["device"],
                    "quality": app.hub.quality, "scale": app.hub.scale, "fps": app.hub.fps,
                    "host": app.host_name})
+        try:
+            mouse.pointer_tuning.restore()
+        except Exception:
+            pass
         app.hub.add_client()
         app.clients_active += 1
         app.senders.add(send_json)
@@ -908,6 +912,13 @@ def main(argv=None):
         ctypes.WinDLL("kernel32").SetThreadExecutionState(
             ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED)
         log("已阻止系统休眠/关屏（无显示器时也能持续投屏）")
+    except Exception:
+        pass
+
+    # 上次如果在触控板模式下被强杀，鼠标加速可能还关着，这里补还原
+    try:
+        if mouse.pointer_tuning.recover():
+            log("已还原系统的鼠标加速设置（上次退出时没来得及还原）")
     except Exception:
         pass
 

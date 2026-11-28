@@ -39,3 +39,5 @@ android-build/build-tools/
 android-build/build-tools.zip
 android-build/*.jar
 android-build/*.zip
+android-build/platform/
+android-build/platform.zip
