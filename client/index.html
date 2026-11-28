@@ -131,7 +131,7 @@
   .mp .card .switches { display: flex; gap: 8px; justify-content: center; margin: 6px 0 2px; }
   .mp .card .switches button { padding: 7px 12px; font-size: 12px; }
   /* ---------------- 触控板 ---------------- */
-  #mp-pointer .tp-area { position: absolute; left: 0; right: 0; top: 160px; bottom: 0; }
+  #mp-pointer .tp-area { position: absolute; left: 0; right: 0; top: 160px; bottom: 26px; }
   #mp-pointer .tp-hint {
     position: absolute; left: 50%; transform: translateX(-50%); top: 6px;
     color: #6f93a9; font-size: 11px; white-space: nowrap;
@@ -282,7 +282,7 @@
   #mp-gamepad .gp-act.a { left: 60px; top: 120px; background: #2e7d32; }
   #mp-gamepad .gp-act:active, #mp-gamepad .gp-act.down { filter: brightness(1.6); transform: scale(0.94); }
   #mp-gamepad .gp-center {
-    position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+    position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%);
     display: flex; gap: 8px; align-items: center;
   }
   #mp-gamepad .gp-center button {
@@ -295,9 +295,7 @@
     font-size: 10.5px; color: #6f93a9; white-space: nowrap;
   }
   body.gp-mode #dock { bottom: 34px; }
-  body.gp-mode #fab { display: none; }
   body.tp-mode #dock { bottom: 34px; }
-  body.tp-mode #fab { display: none; }
 </style>
 </head>
 <body>
