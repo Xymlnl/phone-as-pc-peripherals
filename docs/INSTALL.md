@@ -126,3 +126,4 @@ driver/ViGEmBusSetup_x64.msi     ← 双击 → 允许 → 下一步到底 → �
 | 手柄没反应 | 没装 ViGEmBus；或设备管理器里手柄有感叹号 |
 | 电量/摄像头常亮 | App 用了麦克风/传感器，退出对应模式即可 |
 | 鼠标手感变了 | 指针模式会临时关掉「提高指针精确度」，切回投屏会自动还原（崩了也会在下次启动还原） |
+| 弹出「获取打开此 ms-gamebar 链接的应用」 | 系统想打开 Xbox Game Bar 协议但没装 Game Bar。跑一次 `scripts\fix-ms-gamebar.cmd`（只改当前用户注册表，不需要管理员），之后就不弹了；撤销用 `scripts\undo-ms-gamebar.cmd` |

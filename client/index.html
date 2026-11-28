@@ -67,21 +67,14 @@
   #kb { position: fixed; left: -9999px; top: 0; width: 10px; height: 10px; opacity: 0; }
 
   /* ---------------- 模式切换（底部工具条） ---------------- */
-  /* 底部细把手：不挡画面，点一下弹/收工具条 */
-  #edge {
-    position: fixed; left: 0; right: 0; bottom: 0; height: 26px; z-index: 29;
-    background: transparent;
+  /* 小号 ☰：不挡画面，点一下弹/收工具条 */
+  #fab {
+    position: fixed; left: 8px; bottom: 8px; z-index: 29; width: 32px; height: 32px;
+    border-radius: 50%; background: #0f1c27cc; border: 1px solid #2a4c66;
+    color: #bfe9ff; font-size: 15px; display: flex; align-items: center;
+    justify-content: center; opacity: .55; transition: opacity .2s, border-color .2s;
   }
-  #edge::after {
-    content: ""; position: absolute; left: 50%; bottom: 5px;
-    transform: translateX(-50%); width: 72px; height: 6px; border-radius: 3px;
-    background: #ffffff55; transition: background .2s, width .2s;
-  }
-  #edge.on::after { background: #59b4ffdd; width: 96px; }
-  #edge .edge-hint {
-    position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
-    font-size: 9px; color: #ffffff55; white-space: nowrap; letter-spacing: .5px;
-  }
+  #fab.on { opacity: 1; border-color: #59b4ff; }
   #dock-backdrop {
     position: fixed; left: 0; right: 0; top: 0; bottom: 0; z-index: 27;
     background: #00000000; display: none;
@@ -243,22 +236,16 @@
     color: #cfe8f5; border: 1px solid #2a4760; font-size: 12.5px; font-weight: 600;
   }
   #mp-gamepad .gp-sh button:active, #mp-gamepad .gp-sh button.down { background: #1e88e5; }
-  #mp-gamepad .gp-leftzone, #mp-gamepad .gp-rightzone {
-    position: absolute; top: 58px; bottom: 58px; width: 50%;
-  }
-  #mp-gamepad .gp-leftzone { left: 0; }
-  #mp-gamepad .gp-rightzone { right: 0; }
+  #mp-gamepad .gp-dpad, #mp-gamepad .gp-abxy { transform-origin: top left; }
   #mp-gamepad .gp-stickbox {
     position: absolute; width: 150px; height: 150px; border-radius: 50%;
     background: #0d1a24cc; border: 1px solid #1e3548;
   }
-  #mp-gamepad #gp-stick { left: 14px; top: 12px; }
-  #mp-gamepad .gp-rstick { right: 14px; bottom: 12px; }
   #mp-gamepad .gp-knob {
-    position: absolute; left: 50%; top: 50%; width: 70px; height: 70px;
-    margin: -35px 0 0 -35px; border-radius: 50%; background: #1e88e566;
+    position: absolute; left: 50%; top: 50%; width: 46%; height: 46%;
+    margin: -23% 0 0 -23%; border-radius: 50%; background: #1e88e566;
     border: 2px solid #59b4ff; display: flex; align-items: center;
-    justify-content: center; color: #bfe9ff; font-size: 13px; font-weight: 700;
+    justify-content: center; color: #bfe9ff; font-size: 11px; font-weight: 700;
   }
   #mp-gamepad .gp-dpad { position: absolute; left: 22px; bottom: 14px; width: 146px; height: 146px; }
   #mp-gamepad .gp-dpad button {
@@ -340,7 +327,7 @@
 
 <div id="dimmer"></div>
 <div id="dock-backdrop"></div>
-<div id="edge"><span class="edge-hint">☰ 点这里</span></div>
+<button id="fab">☰</button>
 <div id="dock">
   <button data-mode="viewer"><span class="ico">🖥</span>投屏</button>
   <button data-mode="pointer"><span class="ico">🖱</span>指针</button>
@@ -404,25 +391,20 @@
   </div>
   <div class="gp-hint" id="gp-hint">虚拟 Xbox 360 手柄</div>
 
-  <div class="gp-leftzone">
-    <div class="gp-stickbox" id="gp-stick"><div class="gp-knob" id="gp-knob">左摇杆</div></div>
-    <div class="gp-dpad">
-      <button class="up" data-pad="up">▲</button>
-      <button class="left" data-pad="left">◀</button>
-      <button class="right" data-pad="right">▶</button>
-      <button class="down" data-pad="down">▼</button>
-    </div>
+  <div class="gp-stickbox" id="gp-stick"><div class="gp-knob" id="gp-knob">左摇杆</div></div>
+  <div class="gp-dpad">
+    <button class="up" data-pad="up">▲</button>
+    <button class="left" data-pad="left">◀</button>
+    <button class="right" data-pad="right">▶</button>
+    <button class="down" data-pad="down">▼</button>
   </div>
-
-  <div class="gp-rightzone">
-    <div class="gp-abxy">
-      <button class="gp-act y" data-pad="y">Y</button>
-      <button class="gp-act x" data-pad="x">X</button>
-      <button class="gp-act b" data-pad="b">B</button>
-      <button class="gp-act a" data-pad="a">A</button>
-    </div>
-    <div class="gp-stickbox gp-rstick" id="gp-rstick"><div class="gp-knob" id="gp-rknob">右摇杆</div></div>
+  <div class="gp-abxy">
+    <button class="gp-act y" data-pad="y">Y</button>
+    <button class="gp-act x" data-pad="x">X</button>
+    <button class="gp-act b" data-pad="b">B</button>
+    <button class="gp-act a" data-pad="a">A</button>
   </div>
+  <div class="gp-stickbox" id="gp-rstick"><div class="gp-knob" id="gp-rknob">右摇杆</div></div>
 
   <div class="gp-center">
     <button id="gp-select" data-pad="back">BACK</button>
@@ -996,7 +978,7 @@
   // ============================================================ 模式切换
   var MODE = "viewer";
   var precOn = false;
-  var fabEl = document.getElementById("edge");
+  var fabEl = document.getElementById("fab");
   var backdropEl = document.getElementById("dock-backdrop");
   var dockEl = document.getElementById("dock");
   var dockTimer = null;
@@ -1878,8 +1860,59 @@
     gpRumblePulse(30);
   });
 
+  // ---- 自适应布局：竖屏上下一列，横屏左右并排，保证摇杆/十字键/ABXY 不重叠 ----
+  var gpStickBox = document.getElementById("gp-stick");
+  var gpRStickBox = document.getElementById("gp-rstick");
+  var gpDpadBox = document.querySelector("#mp-gamepad .gp-dpad");
+  var gpAbxyBox = document.querySelector("#mp-gamepad .gp-abxy");
+
+  function layoutGamepad() {
+    var w = window.innerWidth, h = window.innerHeight;
+    if (!w || !h) return;
+    var land = w > h;
+    var top = 58;            // 肩键下面
+    var bottom = land ? 30 : 116;   // 底部要留给 BACK/START 那一排
+    var availH = Math.max(120, h - top - bottom);
+    var stick, dpad, abxy;
+    if (land) {
+      stick = Math.round(Math.max(96, Math.min(availH * 0.70, 150)));
+      dpad = Math.round(stick * 0.78);
+      abxy = Math.round(stick * 0.95);
+      // 左边：摇杆在左、十字键在它右边；右边：ABXY 在左、右摇杆贴右
+      gpStickBox.style.cssText = "left:14px;top:" + (top + 4) + "px;width:" + stick + "px;height:" + stick + "px;";
+      gpDpadBox.style.cssText = "left:" + (14 + stick + 10) + "px;top:" + (h - 30 - dpad) + "px;";
+      gpAbxyBox.style.cssText = "left:" + (w - 14 - stick - 10 - abxy) + "px;top:" + (top + 4) + "px;";
+      gpRStickBox.style.cssText = "left:" + (w - 14 - stick) + "px;top:" + (h - 30 - stick) + "px;width:" + stick + "px;height:" + stick + "px;";
+    } else {
+      stick = Math.round(Math.max(90, Math.min(availH * 0.30, w * 0.44, 160)));
+      dpad = Math.round(stick * 0.86);
+      abxy = Math.round(stick * 1.02);
+      gpStickBox.style.cssText = "left:10px;top:" + (top + 4) + "px;width:" + stick + "px;height:" + stick + "px;";
+      gpDpadBox.style.cssText = "left:10px;top:" + (h - bottom - dpad) + "px;";
+      gpAbxyBox.style.cssText = "left:" + (w - 10 - abxy) + "px;top:" + (top + 4) + "px;";
+      gpRStickBox.style.cssText = "left:" + (w - 10 - stick) + "px;top:" + (h - bottom - stick) + "px;width:" + stick + "px;height:" + stick + "px;";
+    }
+    // 十字键 146 基准、ABXY 176 基准，按比例缩放
+    gpDpadBox.style.transform = "scale(" + (dpad / 146).toFixed(3) + ")";
+    gpAbxyBox.style.transform = "scale(" + (abxy / 176).toFixed(3) + ")";
+    // 底部那排按钮：竖屏放底部居中，横屏挪到顶部中间（横向空间够，不会压到摇杆/十字键）
+    var center = document.querySelector("#mp-gamepad .gp-center");
+    if (center) {
+      if (land) {
+        center.style.cssText = "left:50%;transform:translateX(-50%);top:6px;bottom:auto;";
+      } else {
+        center.style.cssText = "left:50%;transform:translateX(-50%);bottom:22px;top:auto;";
+      }
+    }
+    var hint = document.getElementById("gp-hint");
+    if (hint) hint.style.display = land ? "none" : "block";
+  }
+  window.addEventListener("resize", function () { setTimeout(layoutGamepad, 60); });
+  window.addEventListener("orientationchange", function () { setTimeout(layoutGamepad, 250); });
+
   // 进入/离开手柄模式
   function gamepadEnter() {
+    layoutGamepad();
     gpReleaseAll();
     gpPadState(true);
     gpHint("正在创建虚拟 Xbox 手柄…");
@@ -1946,6 +1979,7 @@
     tp: tp,
     air: air,
     leftClick: function () { send({ t: "mbtn", b: "left", a: "click" }); },
+    layoutGamepad: layoutGamepad,
     hwButton: function (btn, act) {
       if (act === "down") {
         send({ t: "mbtn", b: btn, a: "down" });

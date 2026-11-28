@@ -51,3 +51,5 @@ arrange_icons.py
 arrange_icons_by_name.py
 icon_layout.py
 icons_mode.py
+
+!scripts/*.cmd
