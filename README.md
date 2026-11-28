@@ -7,7 +7,11 @@
 > speaker / Xbox controller for a Windows PC. Everything is hand-written: a Python host service,
 > a self-built Android APK (native sensors, mic, vibration) and a WebView UI.
 
-![指针模式](docs/pointer-bottom.png)
+| 指针（触控板 + 空鼠） | 手柄（真 Xbox） |
+| --- | --- |
+| ![指针](docs/pointer.png) | ![手柄](docs/gamepad.png) |
+| 键盘 | 传感器 |
+| ![键盘](docs/keyboard.png) | ![传感器](docs/sensors.png) |
 
 ## 功能
 
