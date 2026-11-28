@@ -48,12 +48,12 @@ public class Bridge {
 
     @JavascriptInterface
     public void viewerReady() {
-        activity.onViewerChecked("", true);
+        activity.onViewerCheckedAsync("", true);
     }
 
     @JavascriptInterface
     public void viewerBad() {
-        activity.onViewerChecked("", false);
+        activity.onViewerCheckedAsync("", false);
     }
 
     // ---- 传感器 ----------------------------------------------------------

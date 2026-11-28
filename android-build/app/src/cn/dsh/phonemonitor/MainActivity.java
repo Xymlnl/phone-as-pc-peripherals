@@ -243,7 +243,23 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** 从 JavaBridge 线程调过来，必须切回 UI 线程再动 WebView / 窗口 */
+    public void onViewerCheckedAsync(String url, boolean ok) {
+        try {
+            runOnUiThread(new ViewerCheckUpdate(this, url, ok));
+        } catch (Exception ignored) {
+        }
+    }
+
     void onViewerChecked(String url, boolean ok) {
+        try {
+            applyViewerChecked(url, ok);
+        } catch (Exception exc) {
+            Log.w("PM", "viewer check failed: " + exc);
+        }
+    }
+
+    private void applyViewerChecked(String url, boolean ok) {
         Log.i("PM", "viewer check " + ok + ": " + url);
         if (ok) {
             splashShowing = false;
