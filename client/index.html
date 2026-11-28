@@ -1734,6 +1734,13 @@
   }
   function gpTick() {
     if (gp.dirty) gpFlush();
+    // 保险：超过 10 秒还亮着的按钮，强制松开
+    var now = Date.now();
+    for (var i = gp.held.length - 1; i >= 0; i--) {
+      if (now - gp.held[i].at > 10000) {
+        gpReleaseHeldBy(gp.held[i].id);
+      }
+    }
   }
   function gpReleaseAll() {
     // 清掉可能残留的按下高亮，避免切进来时某个键一直是"蓝的"
@@ -1753,6 +1760,34 @@
   }
 
   // ---- 按钮 ----
+  // 手指按在按钮上时记下是哪根手指按的；手指抬起来时全局兜底松开，
+  // 免得手指滑出按钮、或者系统吞掉 touchend 导致这个键一直"按着"。
+  gp.held = [];
+
+  function gpReleaseHeldBy(touchId) {
+    for (var i = gp.held.length - 1; i >= 0; i--) {
+      if (gp.held[i].id === touchId) {
+        var item = gp.held[i];
+        gp.held.splice(i, 1);
+        item.el.classList.remove("pressed");
+        if (item.trigger) { gp[item.name] = 0.0; gpFlush(); }
+        else { gpSetButton(item.name, false); }
+      }
+    }
+  }
+
+  document.addEventListener("touchend", function (ev) {
+    if (!gp.held.length) return;
+    for (var i = 0; i < ev.changedTouches.length; i++) {
+      gpReleaseHeldBy(ev.changedTouches[i].identifier);
+    }
+  }, true);
+  document.addEventListener("touchcancel", function (ev) {
+    for (var i = 0; i < ev.changedTouches.length; i++) {
+      gpReleaseHeldBy(ev.changedTouches[i].identifier);
+    }
+  }, true);
+
   function bindPadButton(el, name) {
     el.addEventListener("touchstart", function (ev) {
       ev.preventDefault();
@@ -1760,11 +1795,17 @@
       el.classList.add("pressed");
       gpRumblePulse(26);
       gpSetButton(name, true);
+      var t = ev.changedTouches && ev.changedTouches[0];
+      gp.held.push({ id: t ? t.identifier : -1, el: el, name: name, trigger: false,
+                     at: Date.now() });
     }, { passive: false });
     function up(ev) {
       if (ev) ev.preventDefault();
       el.classList.remove("pressed");
       gpSetButton(name, false);
+      for (var i = gp.held.length - 1; i >= 0; i--) {
+        if (gp.held[i].el === el) gp.held.splice(i, 1);
+      }
     }
     el.addEventListener("touchend", up, { passive: false });
     el.addEventListener("touchcancel", up);
@@ -1778,12 +1819,18 @@
       gpRumblePulse(22);
       gp[name] = 1.0;
       gpFlush();
+      var t2 = ev.changedTouches && ev.changedTouches[0];
+      gp.held.push({ id: t2 ? t2.identifier : -1, el: el, name: name, trigger: true,
+                     at: Date.now() });
     }, { passive: false });
     function up(ev) {
       if (ev) ev.preventDefault();
       el.classList.remove("pressed");
       gp[name] = 0.0;
       gpFlush();
+      for (var j = gp.held.length - 1; j >= 0; j--) {
+        if (gp.held[j].el === el) gp.held.splice(j, 1);
+      }
     }
     el.addEventListener("touchend", up, { passive: false });
     el.addEventListener("touchcancel", up);
