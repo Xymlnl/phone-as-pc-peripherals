@@ -1104,6 +1104,8 @@
       setTimeout(function () { var t = document.getElementById("kbtxt"); if (t) t.focus(); }, 60);
     }
     document.body.classList.toggle("tp-mode", mode === "pointer");
+    var cfgPanel = document.getElementById("tp-cfg");
+    if (cfgPanel) cfgPanel.classList.remove("open");
     document.body.classList.toggle("gp-mode", mode === "gamepad");
     if (mode === "gamepad") gamepadEnter(); else gamepadLeave();
     hideHudSoon();
@@ -1430,6 +1432,9 @@
     e.stopPropagation();
     haptic(14);
     document.getElementById("tp-cfg").classList.add("open");
+  });
+  document.getElementById("tp-cfg").addEventListener("click", function (e) {
+    if (e.target === this) this.classList.remove("open");
   });
   document.getElementById("pt-cfg-close").addEventListener("click", function (e) {
     e.stopPropagation();
