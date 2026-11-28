@@ -220,12 +220,18 @@
   #kbkeys button:active { background: #1e88e5; }
   #kbkeys button.acc { background: #17324a; border-color: #2f628c; color: #cde9ff; }
   #kbkeys button.warn { background: #4a1d1d; border-color: #7a2f2f; color: #ffd9d9; }
+  #mp-keyboard .kb-exit {
+    position: absolute; right: 10px; top: 10px; z-index: 3;
+    padding: 9px 14px; border-radius: 10px; font-size: 12.5px;
+    background: #4a1d1d; color: #ffd9d9; border: 1px solid #7a2f2f;
+  }
   /* 电平条 */
   .meter { height: 8px; border-radius: 5px; background: #12212d; overflow: hidden; margin: 8px 0 2px; }
   .meter > div { height: 100%; width: 0%; background: linear-gradient(90deg, #35d07f, #ffd23a, #ff5a5a); transition: width .12s; }
   #dimmer { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: #000; opacity: 0; pointer-events: none; z-index: 23; }
   /* ---------------- 游戏手柄（Xbox 布局，纯 CSS 自适应） ---------------- */
-  #mp-gamepad { background: #070b10; display: flex; flex-direction: column; }
+  #mp-gamepad { background: #070b10; flex-direction: column; }
+  #mp-gamepad.on { display: flex; }
   #mp-gamepad .gp-shoulders {
     flex: 0 0 auto; display: flex; justify-content: space-between;
     padding: 6px 6px 0;
@@ -235,7 +241,7 @@
     width: 68px; height: 44px; border-radius: 12px; background: #16232e;
     color: #cfe8f5; border: 1px solid #2a4760; font-size: 12.5px; font-weight: 600;
   }
-  #mp-gamepad .gp-sh button:active, #mp-gamepad .gp-sh button.down { background: #1e88e5; }
+  #mp-gamepad .gp-sh button:active, #mp-gamepad .gp-sh button.pressed { background: #1e88e5; }
 
   #mp-gamepad .gp-main {
     flex: 1 1 auto; min-height: 0; display: flex;
@@ -246,7 +252,7 @@
   #mp-gamepad .gp-col.right { align-items: flex-end; }
 
   #mp-gamepad .gp-stickbox {
-    width: 132px; height: 132px; border-radius: 50%; position: relative;
+    width: 142px; height: 142px; border-radius: 50%; position: relative;
     background: #0d1a24cc; border: 1px solid #1e3548;
   }
   #mp-gamepad .gp-knob {
@@ -257,21 +263,21 @@
   }
 
   #mp-gamepad .gp-dpad {
-    width: 132px; height: 132px; display: grid;
+    width: 138px; height: 138px; display: grid;
     grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); gap: 2px;
   }
   #mp-gamepad .gp-dpad button {
     width: 100%; height: 100%; padding: 0; border-radius: 10px; font-size: 14px;
     background: #16232e; color: #cfe8f5; border: 1px solid #2a4760;
   }
-  #mp-gamepad .gp-dpad button:active, #mp-gamepad .gp-dpad button.down { background: #1e88e5; }
+  #mp-gamepad .gp-dpad button:active, #mp-gamepad .gp-dpad button.pressed { background: #1e88e5; }
   #mp-gamepad .gp-dpad .up { grid-area: 1 / 2; }
   #mp-gamepad .gp-dpad .left { grid-area: 2 / 1; }
   #mp-gamepad .gp-dpad .right { grid-area: 2 / 3; }
   #mp-gamepad .gp-dpad .down { grid-area: 3 / 2; }
 
   #mp-gamepad .gp-abxy {
-    width: 156px; height: 156px; display: grid;
+    width: 164px; height: 164px; display: grid;
     grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); gap: 2px;
   }
   #mp-gamepad .gp-act {
@@ -283,7 +289,7 @@
   #mp-gamepad .gp-act.x { grid-area: 2 / 1; background: #1565c0; }
   #mp-gamepad .gp-act.b { grid-area: 2 / 3; background: #b3261e; }
   #mp-gamepad .gp-act.a { grid-area: 3 / 2; background: #2e7d32; }
-  #mp-gamepad .gp-act:active, #mp-gamepad .gp-act.down { filter: brightness(1.6); }
+  #mp-gamepad .gp-act:active, #mp-gamepad .gp-act.pressed { filter: brightness(1.6); }
 
   #mp-gamepad .gp-foot {
     flex: 0 0 auto; display: flex; justify-content: center; align-items: center;
@@ -293,21 +299,21 @@
     padding: 10px 13px; border-radius: 10px; font-size: 12px; white-space: nowrap;
     background: #16232e; color: #cfe8f5; border: 1px solid #2a4760;
   }
-  #mp-gamepad .gp-foot button:active, #mp-gamepad .gp-foot button.down { background: #1e88e5; }
+  #mp-gamepad .gp-foot button:active, #mp-gamepad .gp-foot button.pressed { background: #1e88e5; }
   #mp-gamepad .gp-hint { display: none; }
 
-  /* 横屏：屏幕矮，所有东西等比缩小，保证四块区域 + 两排按钮不打架 */
+  /* 横屏：屏幕矮，适度缩小（按键不能太小），保证四块区域 + 两排按钮不打架 */
   @media (orientation: landscape) {
     #mp-gamepad .gp-shoulders { padding: 4px 6px 0; }
-    #mp-gamepad .gp-sh button { width: 56px; height: 34px; font-size: 11px; }
+    #mp-gamepad .gp-sh button { width: 64px; height: 38px; font-size: 12px; }
     #mp-gamepad .gp-main { padding: 2px 10px; }
-    #mp-gamepad .gp-stickbox { width: 98px; height: 98px; }
-    #mp-gamepad .gp-dpad { width: 98px; height: 98px; }
-    #mp-gamepad .gp-abxy { width: 108px; height: 108px; }
-    #mp-gamepad .gp-act { font-size: 12px; }
-    #mp-gamepad .gp-knob { font-size: 9px; border-width: 1px; }
-    #mp-gamepad .gp-foot { padding: 2px 8px 6px; gap: 5px; }
-    #mp-gamepad .gp-foot button { padding: 7px 10px; font-size: 11px; }
+    #mp-gamepad .gp-stickbox { width: 116px; height: 116px; }
+    #mp-gamepad .gp-dpad { width: 112px; height: 112px; }
+    #mp-gamepad .gp-abxy { width: 128px; height: 128px; }
+    #mp-gamepad .gp-act { font-size: 14px; }
+    #mp-gamepad .gp-knob { font-size: 10px; border-width: 1px; }
+    #mp-gamepad .gp-foot { padding: 4px 8px 8px; gap: 6px; }
+    #mp-gamepad .gp-foot button { padding: 9px 12px; font-size: 12px; }
   }
   body.gp-mode #dock { bottom: 34px; }
   body.tp-mode #dock { bottom: 34px; }
@@ -1535,14 +1541,15 @@
       box.appendChild(c);
     }
     var end = document.createElement("button");
-    end.textContent = "退出键盘模式";
-    end.className = "warn";
+    end.textContent = "退出键盘";
+    end.className = "warn kb-exit";
     end.addEventListener("click", function (e) {
       e.stopPropagation();
       haptic(16);
       setMode("viewer");
     });
-    box.appendChild(end);
+    var kbPanel = document.getElementById("mp-keyboard");
+    if (kbPanel) kbPanel.appendChild(end);
   })();
 
   var kbtxt = document.getElementById("kbtxt");
@@ -1723,8 +1730,8 @@
   }
   function gpReleaseAll() {
     // 清掉可能残留的按下高亮，避免切进来时某个键一直是"蓝的"
-    var downs = document.querySelectorAll("#mp-gamepad .down");
-    for (var i = 0; i < downs.length; i++) downs[i].classList.remove("down");
+    var downs = document.querySelectorAll("#mp-gamepad .pressed");
+    for (var i = 0; i < downs.length; i++) downs[i].classList.remove("pressed");
     gp.buttons = {};
     gp.lx = gp.ly = gp.rx = gp.ry = 0;
     gp.lt = gp.rt = 0;
@@ -1743,13 +1750,13 @@
     el.addEventListener("touchstart", function (ev) {
       ev.preventDefault();
       ev.stopPropagation();
-      el.classList.add("down");
+      el.classList.add("pressed");
       gpRumblePulse(26);
       gpSetButton(name, true);
     }, { passive: false });
     function up(ev) {
       if (ev) ev.preventDefault();
-      el.classList.remove("down");
+      el.classList.remove("pressed");
       gpSetButton(name, false);
     }
     el.addEventListener("touchend", up, { passive: false });
@@ -1760,14 +1767,14 @@
     el.addEventListener("touchstart", function (ev) {
       ev.preventDefault();
       ev.stopPropagation();
-      el.classList.add("down");
+      el.classList.add("pressed");
       gpRumblePulse(22);
       gp[name] = 1.0;
       gpFlush();
     }, { passive: false });
     function up(ev) {
       if (ev) ev.preventDefault();
-      el.classList.remove("down");
+      el.classList.remove("pressed");
       gp[name] = 0.0;
       gpFlush();
     }
