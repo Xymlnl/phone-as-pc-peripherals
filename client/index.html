@@ -224,11 +224,11 @@
   .meter { height: 8px; border-radius: 5px; background: #12212d; overflow: hidden; margin: 8px 0 2px; }
   .meter > div { height: 100%; width: 0%; background: linear-gradient(90deg, #35d07f, #ffd23a, #ff5a5a); transition: width .12s; }
   #dimmer { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: #000; opacity: 0; pointer-events: none; z-index: 23; }
-  /* ---------------- 游戏手柄（Xbox 布局） ---------------- */
-  #mp-gamepad { background: #070b10; }
+  /* ---------------- 游戏手柄（Xbox 布局，纯 CSS 自适应） ---------------- */
+  #mp-gamepad { background: #070b10; display: flex; flex-direction: column; }
   #mp-gamepad .gp-shoulders {
-    position: absolute; top: 6px; left: 6px; right: 6px;
-    display: flex; justify-content: space-between;
+    flex: 0 0 auto; display: flex; justify-content: space-between;
+    padding: 6px 6px 0;
   }
   #mp-gamepad .gp-sh { display: flex; gap: 6px; }
   #mp-gamepad .gp-sh button {
@@ -236,9 +236,17 @@
     color: #cfe8f5; border: 1px solid #2a4760; font-size: 12.5px; font-weight: 600;
   }
   #mp-gamepad .gp-sh button:active, #mp-gamepad .gp-sh button.down { background: #1e88e5; }
-  #mp-gamepad .gp-dpad, #mp-gamepad .gp-abxy { transform-origin: top left; }
+
+  #mp-gamepad .gp-main {
+    flex: 1 1 auto; min-height: 0; display: flex;
+    justify-content: space-between; padding: 4px 10px;
+  }
+  #mp-gamepad .gp-col { display: flex; flex-direction: column; justify-content: space-between; }
+  #mp-gamepad .gp-col.left { align-items: flex-start; }
+  #mp-gamepad .gp-col.right { align-items: flex-end; }
+
   #mp-gamepad .gp-stickbox {
-    position: absolute; width: 150px; height: 150px; border-radius: 50%;
+    width: 132px; height: 132px; border-radius: 50%; position: relative;
     background: #0d1a24cc; border: 1px solid #1e3548;
   }
   #mp-gamepad .gp-knob {
@@ -247,39 +255,59 @@
     border: 2px solid #59b4ff; display: flex; align-items: center;
     justify-content: center; color: #bfe9ff; font-size: 11px; font-weight: 700;
   }
-  #mp-gamepad .gp-dpad { position: absolute; left: 22px; bottom: 14px; width: 146px; height: 146px; }
+
+  #mp-gamepad .gp-dpad {
+    width: 132px; height: 132px; display: grid;
+    grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); gap: 2px;
+  }
   #mp-gamepad .gp-dpad button {
-    position: absolute; width: 48px; height: 48px; border-radius: 10px;
-    background: #16232e; color: #cfe8f5; border: 1px solid #2a4760; font-size: 14px;
-  }
-  #mp-gamepad .gp-dpad button.up { left: 49px; top: 0; }
-  #mp-gamepad .gp-dpad button.down { left: 49px; top: 98px; }
-  #mp-gamepad .gp-dpad button.left { left: 0; top: 49px; }
-  #mp-gamepad .gp-dpad button.right { left: 98px; top: 49px; }
-  #mp-gamepad .gp-dpad button:active, #mp-gamepad .gp-dpad button.down { background: #1e88e5; }
-  #mp-gamepad .gp-abxy { position: absolute; right: 10px; top: 12px; width: 176px; height: 176px; }
-  #mp-gamepad .gp-act {
-    position: absolute; width: 56px; height: 56px; border-radius: 50%;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 16px; font-weight: 700; color: #fff; border: 2px solid #ffffff33;
-  }
-  #mp-gamepad .gp-act.y { left: 60px; top: 0; background: #a08000; }
-  #mp-gamepad .gp-act.x { left: 0; top: 60px; background: #1565c0; }
-  #mp-gamepad .gp-act.b { left: 120px; top: 60px; background: #b3261e; }
-  #mp-gamepad .gp-act.a { left: 60px; top: 120px; background: #2e7d32; }
-  #mp-gamepad .gp-act:active, #mp-gamepad .gp-act.down { filter: brightness(1.6); transform: scale(0.94); }
-  #mp-gamepad .gp-center {
-    position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%);
-    display: flex; gap: 8px; align-items: center;
-  }
-  #mp-gamepad .gp-center button {
-    padding: 10px 14px; border-radius: 10px; font-size: 12px; white-space: nowrap;
+    width: 100%; height: 100%; padding: 0; border-radius: 10px; font-size: 14px;
     background: #16232e; color: #cfe8f5; border: 1px solid #2a4760;
   }
-  #mp-gamepad .gp-center button:active { background: #1e88e5; }
-  #mp-gamepad .gp-hint {
-    position: absolute; left: 50%; top: 56px; transform: translateX(-50%);
-    font-size: 10.5px; color: #6f93a9; white-space: nowrap;
+  #mp-gamepad .gp-dpad button:active, #mp-gamepad .gp-dpad button.down { background: #1e88e5; }
+  #mp-gamepad .gp-dpad .up { grid-area: 1 / 2; }
+  #mp-gamepad .gp-dpad .left { grid-area: 2 / 1; }
+  #mp-gamepad .gp-dpad .right { grid-area: 2 / 3; }
+  #mp-gamepad .gp-dpad .down { grid-area: 3 / 2; }
+
+  #mp-gamepad .gp-abxy {
+    width: 156px; height: 156px; display: grid;
+    grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); gap: 2px;
+  }
+  #mp-gamepad .gp-act {
+    width: 100%; height: 100%; padding: 0; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 700; color: #fff; border: 2px solid #ffffff33;
+  }
+  #mp-gamepad .gp-act.y { grid-area: 1 / 2; background: #a08000; }
+  #mp-gamepad .gp-act.x { grid-area: 2 / 1; background: #1565c0; }
+  #mp-gamepad .gp-act.b { grid-area: 2 / 3; background: #b3261e; }
+  #mp-gamepad .gp-act.a { grid-area: 3 / 2; background: #2e7d32; }
+  #mp-gamepad .gp-act:active, #mp-gamepad .gp-act.down { filter: brightness(1.6); }
+
+  #mp-gamepad .gp-foot {
+    flex: 0 0 auto; display: flex; justify-content: center; align-items: center;
+    gap: 6px; padding: 4px 8px 10px;
+  }
+  #mp-gamepad .gp-foot button {
+    padding: 10px 13px; border-radius: 10px; font-size: 12px; white-space: nowrap;
+    background: #16232e; color: #cfe8f5; border: 1px solid #2a4760;
+  }
+  #mp-gamepad .gp-foot button:active, #mp-gamepad .gp-foot button.down { background: #1e88e5; }
+  #mp-gamepad .gp-hint { display: none; }
+
+  /* 横屏：屏幕矮，所有东西等比缩小，保证四块区域 + 两排按钮不打架 */
+  @media (orientation: landscape) {
+    #mp-gamepad .gp-shoulders { padding: 4px 6px 0; }
+    #mp-gamepad .gp-sh button { width: 56px; height: 34px; font-size: 11px; }
+    #mp-gamepad .gp-main { padding: 2px 10px; }
+    #mp-gamepad .gp-stickbox { width: 98px; height: 98px; }
+    #mp-gamepad .gp-dpad { width: 98px; height: 98px; }
+    #mp-gamepad .gp-abxy { width: 108px; height: 108px; }
+    #mp-gamepad .gp-act { font-size: 12px; }
+    #mp-gamepad .gp-knob { font-size: 9px; border-width: 1px; }
+    #mp-gamepad .gp-foot { padding: 2px 8px 6px; gap: 5px; }
+    #mp-gamepad .gp-foot button { padding: 7px 10px; font-size: 11px; }
   }
   body.gp-mode #dock { bottom: 34px; }
   body.tp-mode #dock { bottom: 34px; }
@@ -383,36 +411,42 @@
   </div>
 </div>
 
-<!-- 游戏手柄（Xbox 布局：左摇杆/十字键在左，ABXY/右摇杆在右，肩键扳机在上） -->
+<!-- 游戏手柄（Xbox 布局：肩键在上，左边摇杆+十字键，右边 ABXY+右摇杆，底部功能键） -->
 <div class="mp" id="mp-gamepad">
   <div class="gp-shoulders">
     <div class="gp-sh"><button id="gp-lt" data-trigger="lt">LT</button><button id="gp-lb" data-pad="lb">LB</button></div>
     <div class="gp-sh"><button id="gp-rb" data-pad="rb">RB</button><button id="gp-rt" data-trigger="rt">RT</button></div>
   </div>
-  <div class="gp-hint" id="gp-hint">虚拟 Xbox 360 手柄</div>
 
-  <div class="gp-stickbox" id="gp-stick"><div class="gp-knob" id="gp-knob">左摇杆</div></div>
-  <div class="gp-dpad">
-    <button class="up" data-pad="up">▲</button>
-    <button class="left" data-pad="left">◀</button>
-    <button class="right" data-pad="right">▶</button>
-    <button class="down" data-pad="down">▼</button>
+  <div class="gp-main">
+    <div class="gp-col left">
+      <div class="gp-stickbox" id="gp-stick"><div class="gp-knob" id="gp-knob">左摇杆</div></div>
+      <div class="gp-dpad">
+        <button class="up" data-pad="up">▲</button>
+        <button class="left" data-pad="left">◀</button>
+        <button class="right" data-pad="right">▶</button>
+        <button class="down" data-pad="down">▼</button>
+      </div>
+    </div>
+    <div class="gp-col right">
+      <div class="gp-abxy">
+        <button class="gp-act y" data-pad="y">Y</button>
+        <button class="gp-act x" data-pad="x">X</button>
+        <button class="gp-act b" data-pad="b">B</button>
+        <button class="gp-act a" data-pad="a">A</button>
+      </div>
+      <div class="gp-stickbox" id="gp-rstick"><div class="gp-knob" id="gp-rknob">右摇杆</div></div>
+    </div>
   </div>
-  <div class="gp-abxy">
-    <button class="gp-act y" data-pad="y">Y</button>
-    <button class="gp-act x" data-pad="x">X</button>
-    <button class="gp-act b" data-pad="b">B</button>
-    <button class="gp-act a" data-pad="a">A</button>
-  </div>
-  <div class="gp-stickbox" id="gp-rstick"><div class="gp-knob" id="gp-rknob">右摇杆</div></div>
 
-  <div class="gp-center">
+  <div class="gp-foot">
     <button id="gp-select" data-pad="back">BACK</button>
     <button id="gp-start" data-pad="start">START</button>
     <button id="gp-ls" data-pad="ls">L3</button>
     <button id="gp-rs" data-pad="rs">R3</button>
     <button id="gp-rumble">震动 <span id="gp-rumble-v">强</span></button>
   </div>
+  <div class="gp-hint" id="gp-hint"></div>
 </div>
 
 <!-- 键盘 -->
@@ -1666,8 +1700,7 @@
     send({ t: "pad", on: !!want });
   }
   function gpHint(text) {
-    var el = document.getElementById("gp-hint");
-    if (el) el.textContent = text;
+    // 手柄界面现在没有提示文字位置，连上后只更新按钮状态即可
   }
 
   /** 把当前按钮/摇杆状态推给主机（最多 60Hz） */
@@ -1860,59 +1893,8 @@
     gpRumblePulse(30);
   });
 
-  // ---- 自适应布局：竖屏上下一列，横屏左右并排，保证摇杆/十字键/ABXY 不重叠 ----
-  var gpStickBox = document.getElementById("gp-stick");
-  var gpRStickBox = document.getElementById("gp-rstick");
-  var gpDpadBox = document.querySelector("#mp-gamepad .gp-dpad");
-  var gpAbxyBox = document.querySelector("#mp-gamepad .gp-abxy");
-
-  function layoutGamepad() {
-    var w = window.innerWidth, h = window.innerHeight;
-    if (!w || !h) return;
-    var land = w > h;
-    var top = 58;            // 肩键下面
-    var bottom = land ? 30 : 116;   // 底部要留给 BACK/START 那一排
-    var availH = Math.max(120, h - top - bottom);
-    var stick, dpad, abxy;
-    if (land) {
-      stick = Math.round(Math.max(96, Math.min(availH * 0.70, 150)));
-      dpad = Math.round(stick * 0.78);
-      abxy = Math.round(stick * 0.95);
-      // 左边：摇杆在左、十字键在它右边；右边：ABXY 在左、右摇杆贴右
-      gpStickBox.style.cssText = "left:14px;top:" + (top + 4) + "px;width:" + stick + "px;height:" + stick + "px;";
-      gpDpadBox.style.cssText = "left:" + (14 + stick + 10) + "px;top:" + (h - 30 - dpad) + "px;";
-      gpAbxyBox.style.cssText = "left:" + (w - 14 - stick - 10 - abxy) + "px;top:" + (top + 4) + "px;";
-      gpRStickBox.style.cssText = "left:" + (w - 14 - stick) + "px;top:" + (h - 30 - stick) + "px;width:" + stick + "px;height:" + stick + "px;";
-    } else {
-      stick = Math.round(Math.max(90, Math.min(availH * 0.30, w * 0.44, 160)));
-      dpad = Math.round(stick * 0.86);
-      abxy = Math.round(stick * 1.02);
-      gpStickBox.style.cssText = "left:10px;top:" + (top + 4) + "px;width:" + stick + "px;height:" + stick + "px;";
-      gpDpadBox.style.cssText = "left:10px;top:" + (h - bottom - dpad) + "px;";
-      gpAbxyBox.style.cssText = "left:" + (w - 10 - abxy) + "px;top:" + (top + 4) + "px;";
-      gpRStickBox.style.cssText = "left:" + (w - 10 - stick) + "px;top:" + (h - bottom - stick) + "px;width:" + stick + "px;height:" + stick + "px;";
-    }
-    // 十字键 146 基准、ABXY 176 基准，按比例缩放
-    gpDpadBox.style.transform = "scale(" + (dpad / 146).toFixed(3) + ")";
-    gpAbxyBox.style.transform = "scale(" + (abxy / 176).toFixed(3) + ")";
-    // 底部那排按钮：竖屏放底部居中，横屏挪到顶部中间（横向空间够，不会压到摇杆/十字键）
-    var center = document.querySelector("#mp-gamepad .gp-center");
-    if (center) {
-      if (land) {
-        center.style.cssText = "left:50%;transform:translateX(-50%);top:6px;bottom:auto;";
-      } else {
-        center.style.cssText = "left:50%;transform:translateX(-50%);bottom:22px;top:auto;";
-      }
-    }
-    var hint = document.getElementById("gp-hint");
-    if (hint) hint.style.display = land ? "none" : "block";
-  }
-  window.addEventListener("resize", function () { setTimeout(layoutGamepad, 60); });
-  window.addEventListener("orientationchange", function () { setTimeout(layoutGamepad, 250); });
-
   // 进入/离开手柄模式
   function gamepadEnter() {
-    layoutGamepad();
     gpReleaseAll();
     gpPadState(true);
     gpHint("正在创建虚拟 Xbox 手柄…");
@@ -1979,7 +1961,6 @@
     tp: tp,
     air: air,
     leftClick: function () { send({ t: "mbtn", b: "left", a: "click" }); },
-    layoutGamepad: layoutGamepad,
     hwButton: function (btn, act) {
       if (act === "down") {
         send({ t: "mbtn", b: btn, a: "down" });
