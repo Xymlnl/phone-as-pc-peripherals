@@ -146,6 +146,25 @@ public class Bridge {
         activity.buzzAmp(ms, amp);
     }
 
+    /** 打开系统图片选择器（给手柄界面换背景） */
+    @JavascriptInterface
+    public void pickImage() {
+        try {
+            activity.pickImage();
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** 轮询取图：空串=还没好，"CANCEL"=用户取消，其它=base64 JPEG */
+    @JavascriptInterface
+    public String pickedImage() {
+        try {
+            return activity.pickedImage();
+        } catch (Exception exc) {
+            return "";
+        }
+    }
+
     @JavascriptInterface
     public String deviceInfo() {
         return activity.deviceInfo();

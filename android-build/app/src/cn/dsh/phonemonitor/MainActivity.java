@@ -90,6 +90,8 @@ public class MainActivity extends Activity {
         showSplash();
         restartProbe();
         requestMicPermission();
+        // 每次启动都恢复成"跟随手机方向"，避免上次锁在竖屏/横屏出不来
+        applyScreenOrientation("auto");
     }
 
     // ---- 网络探测 --------------------------------------------------------
@@ -594,6 +596,31 @@ public class MainActivity extends Activity {
             } else {
                 setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
             }
+        } catch (Exception ignored) {
+        }
+    }
+
+    // ---- 手柄背景图：挑图 ----
+    public void pickImage() {
+        try {
+            runOnUiThread(new PhotoPickerStart(this));
+        } catch (Exception ignored) {
+        }
+    }
+
+    public String pickedImage() {
+        try {
+            return PhotoPicker.takeResult();
+        } catch (Exception exc) {
+            return "";
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        try {
+            PhotoPicker.handleResult(this, requestCode, resultCode, data);
         } catch (Exception ignored) {
         }
     }

@@ -292,8 +292,8 @@
   #mp-gamepad .gp-act:active, #mp-gamepad .gp-act.pressed { filter: brightness(1.6); }
 
   #mp-gamepad .gp-foot {
-    flex: 0 0 auto; display: flex; justify-content: center; align-items: center;
-    gap: 6px; padding: 4px 8px 10px;
+    flex: 0 0 auto; display: flex; flex-wrap: wrap; justify-content: center;
+    align-items: center; gap: 6px; padding: 4px 8px 10px;
   }
   #mp-gamepad .gp-foot button {
     padding: 10px 13px; border-radius: 10px; font-size: 12px; white-space: nowrap;
@@ -342,6 +342,11 @@
   <div class="btns">
     <button id="btn-mirror">镜像主屏</button>
     <button id="btn-extend">扩展屏</button>
+  </div>
+  <div class="btns">
+    <button id="btn-ori-auto">方向：自动</button>
+    <button id="btn-ori-portrait">竖屏</button>
+    <button id="btn-ori-landscape">横屏</button>
   </div>
   <div class="row">
     <label>画质 <span id="v-quality">60</span></label>
@@ -451,6 +456,8 @@
     <button id="gp-ls" data-pad="ls">L3</button>
     <button id="gp-rs" data-pad="rs">R3</button>
     <button id="gp-rumble">震动 <span id="gp-rumble-v">强</span></button>
+    <button id="gp-bg">🖼 背景</button>
+    <button id="gp-bg-reset" style="display:none">↺ 默认背景</button>
   </div>
   <div class="gp-hint" id="gp-hint"></div>
 </div>
@@ -1903,8 +1910,103 @@
     gpRumblePulse(30);
   });
 
+  // ---- 手柄背景图：从相册选一张 ----
+  var bgPollTimer = null;
+
+  function applyGamepadBg() {
+    var panelEl = document.getElementById("mp-gamepad");
+    if (!panelEl) return;
+    var url = null;
+    try { url = localStorage.getItem("pm_gp_bg"); } catch (e) { url = null; }
+    var resetBtn = document.getElementById("gp-bg-reset");
+    if (url) {
+      panelEl.style.backgroundImage =
+        "linear-gradient(rgba(0,0,0,.45), rgba(0,0,0,.45)), url('" + url + "')";
+      panelEl.style.backgroundSize = "cover";
+      panelEl.style.backgroundPosition = "center";
+      if (resetBtn) resetBtn.style.display = "";
+    } else {
+      panelEl.style.backgroundImage = "";
+      if (resetBtn) resetBtn.style.display = "none";
+    }
+  }
+
+  function pickGamepadBg() {
+    if (!window.PMBridge || !PMBridge.pickImage) {
+      haptic(40);
+      return;
+    }
+    haptic(16);
+    try { PMBridge.pickImage(); } catch (e) { return; }
+    var tries = 0;
+    clearInterval(bgPollTimer);
+    bgPollTimer = setInterval(function () {
+      tries++;
+      var res = "";
+      try { res = PMBridge.pickedImage() || ""; } catch (e) { res = ""; }
+      if (!res) {
+        if (tries > 200) clearInterval(bgPollTimer);   // 40 秒超时
+        return;
+      }
+      clearInterval(bgPollTimer);
+      if (res === "CANCEL") return;
+      if (res.indexOf("ERROR:") === 0) {
+        haptic(40);
+        return;
+      }
+      try {
+        localStorage.setItem("pm_gp_bg", "data:image/jpeg;base64," + res);
+      } catch (e) {
+        // 存不下（localStorage 满了）也先让这次生效不了，只能提示
+        haptic(40);
+        return;
+      }
+      applyGamepadBg();
+      haptic(26);
+    }, 200);
+  }
+
+  function resetGamepadBg() {
+    try { localStorage.removeItem("pm_gp_bg"); } catch (e) {}
+    applyGamepadBg();
+    haptic(18);
+  }
+
+  (function bindBgButtons() {
+    var pick = document.getElementById("gp-bg");
+    if (pick) pick.addEventListener("click", function (e) {
+      e.stopPropagation();
+      pickGamepadBg();
+    });
+    var rst = document.getElementById("gp-bg-reset");
+    if (rst) rst.addEventListener("click", function (e) {
+      e.stopPropagation();
+      resetGamepadBg();
+    });
+  })();
+
+  // ---- 屏幕方向按钮 ----
+  (function bindOrientation() {
+    var map = { "btn-ori-auto": "auto", "btn-ori-portrait": "portrait",
+                "btn-ori-landscape": "landscape" };
+    for (var id in map) {
+      (function (btnId, value) {
+        var el = document.getElementById(btnId);
+        if (!el) return;
+        el.addEventListener("click", function (e) {
+          e.stopPropagation();
+          haptic(14);
+          try { PMBridge.setOrientation(value); } catch (err) {}
+          var p = document.getElementById("panel");
+          if (p) p.classList.remove("open");
+        });
+      })(id, map[id]);
+    }
+  })();
+
   // 进入/离开手柄模式
   function gamepadEnter() {
+    applyGamepadBg();
     gpReleaseAll();
     gpPadState(true);
     gpHint("正在创建虚拟 Xbox 手柄…");
@@ -2013,6 +2115,8 @@
   };
 
   window.addEventListener("pagehide", function () { try { gpReleaseAll(); } catch (e) {} });
+
+  applyGamepadBg();
 
   setMode("viewer");
   showDock(false);
