@@ -10,6 +10,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -17,8 +18,8 @@ APP = os.path.join(HERE, "app")
 OUT = os.path.join(HERE, "out")
 # aapt2 is a C++ tool with ANSI paths only, so the actual work happens in an
 # ASCII-only directory and the result is copied back here.
-WORK = r"C:\dsh-apk-build"
-JBR = r"C:\Program Files\JetBrains\PyCharm 2026.3.0.1\jbr"
+WORK = os.environ.get("APK_WORK_DIR", os.path.join(tempfile.gettempdir(), "apk-build"))
+JBR = os.environ.get("JAVA_HOME", r"C:\Program Files\Java\jdk-17")
 
 ENV = os.environ.copy()
 ENV["JAVA_HOME"] = JBR
@@ -41,6 +42,14 @@ def unzip_once(zip_path, target):
     marker = os.path.join(target, ".ok")
     if os.path.exists(marker):
         return
+    if not os.path.exists(zip_path):
+        # 没有 zip 也没关系：用户可以直接放解压好的 build-tools/ 和 platform/ 目录
+        if os.path.isdir(target):
+            print("使用已存在的目录:", target)
+            return
+        print("!! 缺少 %s —— 请把 Android build-tools 解压到 %s，" % (zip_path, target))
+        print("   或者下载 build-tools 的 zip 放到该路径（详见 docs/INSTALL.md）")
+        return
     print("unzip", zip_path, "->", target)
     os.makedirs(target, exist_ok=True)
     with zipfile.ZipFile(zip_path) as zf:
@@ -58,6 +67,10 @@ def main():
     zipalign = find(os.path.join(HERE, "build-tools", "**", "zipalign.exe"))
     apksigner = find(os.path.join(HERE, "build-tools", "**", "apksigner.bat"))
     android_jar = find(os.path.join(HERE, "platform", "**", "android.jar"))
+    for name, tool in (("aapt2", aapt2), ("d8", d8), ("zipalign", zipalign),
+                       ("apksigner", apksigner), ("android.jar", android_jar)):
+        if not tool:
+            raise SystemExit("缺少 %s：请按 docs/INSTALL.md 准备 Android SDK build-tools 与 platforms" % name)
     print("aapt2:", aapt2)
     print("android.jar:", android_jar)
 

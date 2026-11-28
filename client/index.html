@@ -67,15 +67,28 @@
   #kb { position: fixed; left: -9999px; top: 0; width: 10px; height: 10px; opacity: 0; }
 
   /* ---------------- 模式切换（底部工具条） ---------------- */
-  #fab {
-    position: fixed; left: 6px; bottom: 8px; z-index: 27; width: 40px; height: 40px;
-    border-radius: 50%; background: #0f1c27e6; border: 1px solid #2a4c66; color: #bfe9ff;
-    font-size: 18px; display: flex; align-items: center; justify-content: center;
-    transition: opacity .2s; opacity: .8;
+  /* 底部细把手：不挡画面，点一下弹/收工具条 */
+  #edge {
+    position: fixed; left: 0; right: 0; bottom: 0; height: 26px; z-index: 29;
+    background: transparent;
   }
-  #fab.on { opacity: 1; border-color: #3aa0ff; }
+  #edge::after {
+    content: ""; position: absolute; left: 50%; bottom: 5px;
+    transform: translateX(-50%); width: 72px; height: 6px; border-radius: 3px;
+    background: #ffffff55; transition: background .2s, width .2s;
+  }
+  #edge.on::after { background: #59b4ffdd; width: 96px; }
+  #edge .edge-hint {
+    position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+    font-size: 9px; color: #ffffff55; white-space: nowrap; letter-spacing: .5px;
+  }
+  #dock-backdrop {
+    position: fixed; left: 0; right: 0; top: 0; bottom: 0; z-index: 27;
+    background: #00000000; display: none;
+  }
+  #dock-backdrop.on { display: block; }
   #dock {
-    position: fixed; left: 50%; bottom: 54px; transform: translateX(-50%) translateY(220%);
+    position: fixed; left: 50%; bottom: 34px; transform: translateX(-50%) translateY(260%);
     z-index: 28; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px;
     padding: 6px; border-radius: 14px;
     background: #0b141cf5; border: 1px solid #1e3548; transition: transform .2s ease;
@@ -281,10 +294,10 @@
     position: absolute; left: 50%; top: 56px; transform: translateX(-50%);
     font-size: 10.5px; color: #6f93a9; white-space: nowrap;
   }
-  body.gp-mode #dock { bottom: 122px; }
-  body.gp-mode #fab { bottom: 122px; }
-  body.tp-mode #dock { bottom: 54px; }
-  body.tp-mode #fab { bottom: 8px; }
+  body.gp-mode #dock { bottom: 34px; }
+  body.gp-mode #fab { display: none; }
+  body.tp-mode #dock { bottom: 34px; }
+  body.tp-mode #fab { display: none; }
 </style>
 </head>
 <body>
@@ -328,7 +341,8 @@
 
 
 <div id="dimmer"></div>
-<button id="fab">☰</button>
+<div id="dock-backdrop"></div>
+<div id="edge"><span class="edge-hint">☰ 点这里</span></div>
 <div id="dock">
   <button data-mode="viewer"><span class="ico">🖥</span>投屏</button>
   <button data-mode="pointer"><span class="ico">🖱</span>指针</button>
@@ -984,7 +998,8 @@
   // ============================================================ 模式切换
   var MODE = "viewer";
   var precOn = false;
-  var fabEl = document.getElementById("fab");
+  var fabEl = document.getElementById("edge");
+  var backdropEl = document.getElementById("dock-backdrop");
   var dockEl = document.getElementById("dock");
   var dockTimer = null;
 
@@ -1004,17 +1019,23 @@
     if (on) {
       dockEl.classList.add("open");
       fabEl.classList.add("on");
+      backdropEl.classList.add("on");
       clearTimeout(dockTimer);
       dockTimer = setTimeout(function () { showDock(false); }, 7000);
     } else {
       dockEl.classList.remove("open");
       fabEl.classList.remove("on");
+      backdropEl.classList.remove("on");
     }
   }
   fabEl.addEventListener("click", function (e) {
     e.stopPropagation();
     haptic(14);
     showDock(!dockEl.classList.contains("open"));
+  });
+  backdropEl.addEventListener("click", function (e) {
+    e.stopPropagation();
+    showDock(false);
   });
 
   function modeIs(m) { return MODE === m; }

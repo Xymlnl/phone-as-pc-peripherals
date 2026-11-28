@@ -1,6 +1,8 @@
-' 手机副屏守护进程（开机自动运行，隐藏窗口）
 Set sh = CreateObject("WScript.Shell")
-sh.CurrentDirectory = "F:\dsh综合\phone-monitor"
-exe = "F:\dsh综合\phone-monitor\.venv\Scripts\pythonw.exe"
-script = "F:\dsh综合\phone-monitor\agent.py"
+Set fso = CreateObject("Scripting.FileSystemObject")
+base = fso.GetParentFolderName(WScript.ScriptFullName)
+sh.CurrentDirectory = base
+exe = base & "\.venv\Scripts\pythonw.exe"
+script = base & "\agent.py"
+If Not fso.FileExists(exe) Then exe = "pythonw.exe"
 sh.Run """" & exe & """ """ & script & """", 0, False

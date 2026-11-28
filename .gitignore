@@ -41,3 +41,13 @@ android-build/*.jar
 android-build/*.zip
 android-build/platform/
 android-build/platform.zip
+
+!driver/*.msi
+!release/*.apk
+
+# 跟项目无关的桌面图标小工具
+desktop_icons.json
+arrange_icons.py
+arrange_icons_by_name.py
+icon_layout.py
+icons_mode.py

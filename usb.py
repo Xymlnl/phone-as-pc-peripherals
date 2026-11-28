@@ -15,7 +15,7 @@ import time
 ADB_CANDIDATES = [
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "platform-tools", "adb.exe"),
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "platform-tools", "adb.exe"),
-    r"F:\dsh综合\tools\platform-tools\adb.exe",
+    os.environ.get("ADB_PATH", ""),
 ]
 
 # never let adb.exe flash a console window when the agent polls it in the background

@@ -578,6 +578,14 @@ public class MainActivity extends Activity {
     }
 
     public void setScreenOrientation(String which) {
+        // JS 桥在后台线程，必须切回 UI 线程
+        try {
+            runOnUiThread(new OrientationUpdate(this, which));
+        } catch (Exception ignored) {
+        }
+    }
+
+    void applyScreenOrientation(String which) {
         try {
             if ("portrait".equals(which)) {
                 setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);

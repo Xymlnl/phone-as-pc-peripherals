@@ -45,6 +45,12 @@ client/index.html 手机端 UI（投屏 canvas + 7 个模式面板）
 android-build/   自建 APK：MainActivity + 传感器/麦克风/音频播放/震动原生桥 + 一键打包脚本
 ```
 
+## 安装（两半都要装）
+
+- **电脑端**：Python 服务 + 守护进程 → 见 [docs/INSTALL.md](docs/INSTALL.md)
+- **手机端**：装 `release/PhoneMonitor.apk`（或自己用 `android-build/build_apk.py` 打包）
+- **手柄驱动**：`driver/ViGEmBusSetup_x64.msi`（管理员装一次，不装就只能键盘模拟）
+
 ## 快速开始
 
 ```bash

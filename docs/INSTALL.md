@@ -1,0 +1,128 @@
+# 安装 / 使用教程（从零开始）
+
+整套东西分**两半**，两半都要：
+
+| 端 | 是什么 | 装在哪 |
+| --- | --- | --- |
+| **电脑端** | Python 服务（`server.py`）+ 守护进程（`agent.py`） | Windows 11 主机 |
+| **手机端** | 自建的 App（`android-build/` 打包出 `PhoneMonitor.apk`） | 安卓手机 |
+
+> 只装一半能用一部分功能：只有电脑端 → 手机浏览器能投屏；只有手机端 → 打开只会一直等主机。
+
+---
+
+## 0. 环境要求
+
+- Windows 10/11（抓屏用 Windows Graphics Capture，要 Win10 1903+）
+- Python 3.10+（推荐 3.12）
+- 安卓手机 6.0+（本项目在 Android 8.0 上验证）
+- （可选）扩展屏模式需要本机已安装 **Parsec 虚拟显示器驱动**；不装就用镜像模式，功能完整
+
+---
+
+## 1. 电脑端
+
+```powershell
+# 1) 装依赖
+cd <项目目录>
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+
+# 2) 直接跑（前台，方便看日志）
+.venv\Scripts\python server.py --mode mirror
+
+# 3) 让它常驻 + 插线自动投屏
+.venv\Scripts\pythonw agent.py
+```
+
+- 默认端口 **8787**（HTTP + WebSocket），UDP **8788** 做局域网自动发现
+- 防火墙第一次会问是否允许 Python 联网 → 选**允许**（专用+公用都勾上）
+- 浏览器打开 `http://127.0.0.1:8787/` 能看到画面就说明电脑端 OK 了
+
+### 1.1 数据线自动连接（推荐）
+
+```powershell
+# 需要 adb（Android Platform Tools），解压后把路径加进环境变量 ADB_PATH
+setx ADB_PATH "C:\platform-tools\adb.exe"
+```
+
+插上数据线后 `agent.py` 会：`adb devices` → `adb reverse tcp:8787 tcp:8787` →
+自动在手机上打开 App。手机第一次会弹「允许 USB 调试」，点允许。
+
+### 1.2 开机自启（可选）
+
+把 `autostart.vbs` 的快捷方式放进：
+`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\`
+
+---
+
+## 2. 手机端 App
+
+### 方式 A：直接装打好的 APK（最省事）
+
+```
+release/PhoneMonitor.apk
+```
+
+传到手机 → 安装（需要允许「安装未知来源应用」）→ 桌面出现「手机副屏」。
+
+> 这个 APK 是用项目里的 debug keystore 签名的，自己用没问题；要发布自行换签名。
+
+### 方式 B：自己打包（不需要 Android Studio）
+
+准备（二选一）：
+
+1. **Android Studio 用户**：装好后把
+   `<SDK>\build-tools\34.0.0` 整个复制成 `android-build\build-tools\34.0.0`，
+   把 `<SDK>\platforms\android-36` 复制成 `android-build\platform\android-36`
+2. **只装 SDK 命令行工具**：
+   ```powershell
+   sdkmanager "build-tools;34.0.0" "platforms;android-36"
+   ```
+   然后同上复制两个目录。
+
+还需要 JDK 17+，用环境变量 `JAVA_HOME` 指定（默认找 `C:\Program Files\Java\jdk-17`）。
+
+```powershell
+.venv\Scripts\python android-build\build_apk.py
+# 产物：android-build\PhoneMonitor.apk
+```
+
+装到手机：
+
+```powershell
+adb install -r android-build\PhoneMonitor.apk
+adb shell pm grant cn.dsh.phonemonitor android.permission.RECORD_AUDIO   # 麦克风权限
+```
+
+### 手机端第一次打开
+
+1. 打开 App → 显示「正在寻找主机…」（会显示电脑地址）
+2. 数据线插着会自动连；走 Wi-Fi 就在 App 里填 `电脑IP:8787`，或者等它自己广播发现
+3. 连上后点左下角**底部细条 ☰** → 弹出 7 个模式
+
+---
+
+## 3. 手柄功能要装驱动（重要）
+
+手柄模式用的是 **ViGEmBus** 虚拟手柄驱动（开源，BSD-3-Clause），这是**内核驱动**，
+必须管理员权限装一次：
+
+```
+driver/ViGEmBusSetup_x64.msi     ← 双击 → 允许 → 下一步到底 → 重启
+```
+
+装好后 Windows 设备管理器里会出现「支持 Windows 的 XBOX 360 手柄」。
+
+> 不装驱动也能用手柄界面，但只是键盘模拟，游戏里的震动回不到手机。
+> 装好后手机 App 手柄页会显示「✅ 真 Xbox 手柄已连接」。
+
+## 4. 常见问题
+
+| 现象 | 处理 |
+| --- | --- |
+| 手机一直「正在寻找主机」 | 电脑端 `server.py` 没跑；或防火墙拦了；或手机不在同一网络 |
+| 电脑端报 `bad mode` / 黑屏 | 显示器被断电时自动切虚拟屏失败，先插回显示器或重启服务 |
+| 手柄没反应 | 没装 ViGEmBus；或设备管理器里手柄有感叹号 |
+| 电量/摄像头常亮 | App 用了麦克风/传感器，退出对应模式即可 |
+| 鼠标手感变了 | 指针模式会临时关掉「提高指针精确度」，切回投屏会自动还原（崩了也会在下次启动还原） |
