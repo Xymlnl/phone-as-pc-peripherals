@@ -462,7 +462,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 带强度的震动（0~255），给游戏手柄回传震动用；Android 8+ 支持。 */
+    /** 带强度的震动（0~255），给游戏手柄回传震动用（Android 8 及以上支持）。 */
     public void buzzAmp(int ms, int amp) {
         try {
             android.os.Vibrator v = (android.os.Vibrator) getSystemService(VIBRATOR_SERVICE);
@@ -619,7 +619,7 @@ public class MainActivity extends Activity {
                 btn = "right";                                   // 右侧电容键
             } else if (code == android.view.KeyEvent.KEYCODE_MENU
                     || code == android.view.KeyEvent.KEYCODE_APP_SWITCH) {
-                btn = "left";                                    // 左侧电容键（部分 MIUI 会被系统吃掉）
+                btn = "left";                                    // 左侧电容键（部分系统会被先拦截，App 拿不到）
             } else if (code == android.view.KeyEvent.KEYCODE_VOLUME_UP) {
                 btn = "left";                                    // 音量+ = 左键（备用）
             } else if (code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) {
@@ -637,7 +637,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        // 在 触控板 / 空鼠 / 键盘 模式里，返回键当成"鼠标左键"（MIUI 底部左边那个键）
+        // 在 触控板 / 空鼠 / 键盘 模式里，返回键当成"鼠标左键"
         if (!"viewer".equals(currentMode) && web != null) {
             web.evaluateJavascript("(window.__PM&&__PM.leftClick)?__PM.leftClick():0", null);
             return;

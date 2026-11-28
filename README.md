@@ -1,11 +1,14 @@
-# 手机副屏 · Phone Monitor
+# 手机当电脑外设
 
-把 **小米 5s Plus（Android 8）** 变成 Windows 11 主机的**副屏 + 触控板 + 空中鼠标 + 键盘 + 麦克风 + 听筒 + Xbox 手柄**，
-全部走自己写的代码：主机端一个 Python 服务，手机端一个自建 APK（原生传感器/麦克风/震动）+ 内嵌网页。
+用一台闲置的**安卓手机**，给 Windows 电脑补上一整套外设：**副屏、触控板、空中鼠标、键盘、麦克风、听筒、Xbox 手柄**。
+主机端只有一个 Python 服务，手机端是一个自己写的小 App（原生传感器 / 麦克风 / 震动）加内嵌网页，
+不依赖任何投屏软件。
 
-> Turn an old Android phone into a second screen / trackpad / air mouse / keyboard / microphone /
-> speaker / Xbox controller for a Windows PC. Everything is hand-written: a Python host service,
-> a self-built Android APK (native sensors, mic, vibration) and a WebView UI.
+> 作者：**大肥鱼**
+
+> A spare Android phone as PC peripherals: second screen, trackpad, air mouse, keyboard,
+> microphone, speaker and a real Xbox controller. Host side is one Python service; the phone
+> side is a hand-written Android app (native sensors / mic / vibration) with a WebView UI.
 
 | 指针（触控板 + 空鼠） | 手柄（真 Xbox） |
 | --- | --- |
@@ -83,7 +86,7 @@ python -m venv .venv
 ## 说明 / 已知限制
 
 - 手柄需要 ViGEmBus 内核驱动（安装需管理员）。
-- MIUI 会把手机底部左侧电容键吃掉，App 拦不到；右侧返回键=右键，音量键可当左/右键。
+- 部分国产系统会把手机底部左侧电容键吃掉，App 拦不到；右侧返回键=右键，音量键可当左/右键。
 - 手机锁屏后系统会暂停网页定时器，麦克风/空鼠会停。
 
 ## License
