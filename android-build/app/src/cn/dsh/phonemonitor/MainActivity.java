@@ -462,7 +462,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 带强度的震动（0~255），给游戏手柄回传震动用（Android 8 及以上支持）。 */
+    /** 带强度的震动（0~255），给游戏手柄回传震动用；系统不支持强度时会自动退化成普通震动。 */
     public void buzzAmp(int ms, int amp) {
         try {
             android.os.Vibrator v = (android.os.Vibrator) getSystemService(VIBRATOR_SERVICE);
