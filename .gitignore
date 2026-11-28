@@ -1,0 +1,41 @@
+# ---- Python ----
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# ---- 运行日志 / 状态 ----
+*.log
+agent.log
+server.log
+pid.txt
+
+# ---- 本机工具链（体积大，不发布）----
+tools/
+dev/
+android-build/platform/
+android-build/build/
+android-build/*.keystore
+android-build/*.apk
+android-build/*.idsig
+android-build/*.dex
+
+# ---- 截图：只保留 docs/ 里的 ----
+/*.png
+/*.jpg
+
+# ---- 系统 ----
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# ---- 编辑器 ----
+.vscode/
+.idea/
+*.swp
+
+# Google build-tools��������������أ�
+android-build/build-tools/
+android-build/build-tools.zip
+android-build/*.jar
+android-build/*.zip

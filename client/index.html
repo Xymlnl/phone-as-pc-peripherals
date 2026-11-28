@@ -1,0 +1,1975 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>手机副屏</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #000; overflow: hidden; overscroll-behavior: none;
+    font-family: system-ui, -apple-system, "Noto Sans CJK SC", sans-serif;
+    -webkit-user-select: none; user-select: none; touch-action: none;
+  }
+  #screen { position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: block; background: #000; touch-action: none; }
+  #hud {
+    position: fixed; left: 0; right: 0; top: 0; padding: 6px 10px;
+    display: flex; align-items: center; gap: 8px; font-size: 12px;
+    color: #bfe9ff; background: linear-gradient(#000d, #0000);
+    transition: opacity .25s; pointer-events: none; z-index: 20;
+  }
+  #hud.hidden { opacity: 0; }
+  #hud .pill {
+    background: #ffffff14; border: 1px solid #ffffff22; border-radius: 999px;
+    padding: 3px 9px; white-space: nowrap;
+  }
+  #hud .dot { width: 7px; height: 7px; border-radius: 50%; background: #f55; display: inline-block; margin-right: 5px; }
+  #hud .dot.on { background: #3ad97a; }
+  #hud .spacer { flex: 1; }
+  #hud button {
+    pointer-events: auto; background: #ffffff14; color: #dff; border: 1px solid #ffffff22;
+    border-radius: 10px; padding: 5px 10px; font-size: 13px;
+  }
+  #panel {
+    position: fixed; right: 0; top: 0; bottom: 0; width: 320px; max-width: 78vw;
+    background: #0b1016f2; color: #cfe8f5; padding: 16px 16px 24px;
+    transform: translateX(105%); transition: transform .22s ease; z-index: 30;
+    overflow-y: auto; font-size: 13px; touch-action: pan-y;
+  }
+  #panel.open { transform: translateX(0); }
+  #panel h3 { margin: 0 0 14px; font-size: 15px; font-weight: 600; color: #eaf6ff; }
+  #panel .row { margin-bottom: 16px; }
+  #panel .row label { display: flex; justify-content: space-between; margin-bottom: 6px; color: #9dc0d4; }
+  #panel input[type=range] { width: 100%; accent-color: #35a7ff; }
+  #panel .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  #panel .btns button {
+    flex: 1 1 42%; background: #16232e; color: #cfe9ff; border: 1px solid #24384a;
+    border-radius: 10px; padding: 10px 8px; font-size: 13px;
+  }
+  #panel .mono { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; color: #7fa8bf; line-height: 1.7; word-break: break-all; }
+  #overlay {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 18px; background: #000000e0; z-index: 40; text-align: center;
+    padding: 24px; transition: opacity .3s;
+  }
+  #overlay.hidden { opacity: 0; pointer-events: none; }
+  #overlay h1 { margin: 0; font-size: 20px; font-weight: 600; color: #e9f6ff; }
+  #overlay p { margin: 0; color: #8fb0c4; font-size: 13px; line-height: 1.7; max-width: 340px; }
+  #overlay button {
+    background: #1e88e5; color: #fff; border: 0; border-radius: 12px;
+    padding: 13px 26px; font-size: 15px; font-weight: 600;
+  }
+  #overlay button.ghost { background: #ffffff14; color: #cfe8f5; }
+  #kb { position: fixed; left: -9999px; top: 0; width: 10px; height: 10px; opacity: 0; }
+
+  /* ---------------- 模式切换（底部工具条） ---------------- */
+  #fab {
+    position: fixed; left: 6px; bottom: 8px; z-index: 27; width: 40px; height: 40px;
+    border-radius: 50%; background: #0f1c27e6; border: 1px solid #2a4c66; color: #bfe9ff;
+    font-size: 18px; display: flex; align-items: center; justify-content: center;
+    transition: opacity .2s; opacity: .8;
+  }
+  #fab.on { opacity: 1; border-color: #3aa0ff; }
+  #dock {
+    position: fixed; left: 50%; bottom: 54px; transform: translateX(-50%) translateY(220%);
+    z-index: 28; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px;
+    padding: 6px; border-radius: 14px;
+    background: #0b141cf5; border: 1px solid #1e3548; transition: transform .2s ease;
+    max-width: calc(100vw - 10px); width: max-content;
+  }
+  #dock.open { transform: translateX(-50%) translateY(0); }
+  #dock button {
+    flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 0;
+    background: #132232; color: #b9d8ea; border: 1px solid #24405a; border-radius: 10px;
+    padding: 4px 6px; font-size: 10px; line-height: 1.2; min-width: 42px;
+  }
+  #dock button .ico { font-size: 15px; line-height: 1.15; }
+  #dock button.on { background: #1264a8; border-color: #45a8ff; color: #fff; }
+  .mp { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 24; display: none; touch-action: none; }
+  .mp.on { display: block; }
+  /* 面板：限制高度 + 可滚动，避免文字被切掉 */
+  .mp .card {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 540px; max-width: 90vw; max-height: 86vh; overflow-y: auto;
+    -webkit-overflow-scrolling: touch; box-sizing: border-box;
+    background: #0b1219f7; border: 1px solid #223a4e; border-radius: 14px;
+    padding: 10px 16px 12px; color: #cfe8f5; font-size: 12px; text-align: center;
+    line-height: 1.5;
+  }
+  .mp .card h4 { margin: 0 0 6px; font-size: 14px; color: #eaf6ff; }
+  .mp .card p { margin: 0 0 8px; color: #8fb0c4; line-height: 1.45; font-size: 11.5px; }
+  .mp .card button {
+    background: #1e88e5; color: #fff; border: 0; border-radius: 10px;
+    padding: 9px 18px; font-size: 13px; font-weight: 600; margin: 3px;
+  }
+  .mp .card button.ghost { background: #16232e; color: #cfe8f5; border: 1px solid #24405a; }
+  .mp .card button.on { background: #12a86a; }
+  .mp .card label { display: block; margin: 8px 0 2px; color: #9dc0d4; font-size: 11.5px; }
+  .mp .card input[type=range] { width: 100%; accent-color: #35a7ff; margin: 2px 0 4px; }
+  .mp .card .mono {
+    font-family: ui-monospace, Consolas, monospace; font-size: 10.5px; color: #7fa8bf;
+    line-height: 1.55; margin-top: 6px; text-align: left; word-break: break-all;
+    white-space: pre-line;
+  }
+  .mp .card .switches { display: flex; gap: 8px; justify-content: center; margin: 6px 0 2px; }
+  .mp .card .switches button { padding: 7px 12px; font-size: 12px; }
+  /* ---------------- 触控板 ---------------- */
+  #mp-pointer .tp-area { position: absolute; left: 0; right: 0; top: 160px; bottom: 0; }
+  #mp-pointer .tp-hint {
+    position: absolute; left: 50%; transform: translateX(-50%); top: 6px;
+    color: #6f93a9; font-size: 11px; white-space: nowrap;
+  }
+  #mp-pointer .tp-bar {
+    position: absolute; left: 0; right: 0; top: 52px; height: 104px;
+    display: flex; align-items: center; gap: 6px; padding: 4px 8px;
+    background: #0b141cf0; border-bottom: 1px solid #1e3548;
+  }
+  #mp-pointer .tp-side {
+    flex: 1 1 0; height: 88px; border-radius: 16px; background: #16232e;
+    border: 1px solid #2a4760; color: #cfe8f5; font-size: 16px; font-weight: 700;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  }
+  #mp-pointer .tp-side small { font-size: 10px; color: #7fa8bf; font-weight: 400; }
+  #mp-pointer .tp-side:active, #mp-pointer .tp-side.down { background: #1e88e5; border-color: #59b4ff; }
+  #mp-pointer .tp-mouse { width: 116px; height: 96px; position: relative; flex: 0 0 116px; }
+  #mp-pointer .tp-body {
+    position: absolute; left: 50%; top: 0; transform: translateX(-50%);
+    width: 92px; height: 92px; border-radius: 46px 46px 40px 40px;
+    background: linear-gradient(180deg, #26405a, #16232e);
+    border: 1px solid #3a5f80; box-shadow: 0 3px 10px #0008;
+  }
+  #mp-pointer .tp-body:active { background: #1e88e5; }
+  #mp-pointer .tp-wheel {
+    position: absolute; left: 50%; top: 10px; transform: translateX(-50%);
+    width: 30px; height: 42px; border-radius: 15px; background: #0b1621;
+    border: 1px solid #4a7ba3; display: flex; align-items: center; justify-content: center;
+  }
+  #mp-pointer .tp-wheel::after {
+    content: ""; width: 6px; height: 22px; border-radius: 3px;
+    background: linear-gradient(#59b4ff, #2a6f9e); display: block;
+  }
+  #mp-pointer .tp-wheel.active { border-color: #59b4ff; box-shadow: 0 0 8px #59b4ff88; }
+  #mp-pointer .tp-mlabel {
+    position: absolute; left: 50%; transform: translateX(-50%); bottom: 0;
+    font-size: 10px; color: #6f93a9; white-space: nowrap;
+  }
+  /* 指针模式的顶部开关 */
+  #mp-pointer .tp-top {
+    position: absolute; left: 8px; right: 8px; top: 6px; display: flex; gap: 6px;
+    align-items: center; z-index: 5;
+  }
+  #mp-pointer .tp-toggle {
+    flex: 1; padding: 10px 12px; border-radius: 12px; font-size: 13.5px; font-weight: 600;
+    background: #16232ee6; color: #cfe8f5; border: 1px solid #2a4760;
+  }
+  #mp-pointer .tp-toggle.on { background: #12a86a; border-color: #35d07f; color: #fff; }
+  #mp-pointer .tp-cfgbtn {
+    width: 46px; padding: 10px 0; border-radius: 12px; font-size: 14px;
+    background: #16232ee6; color: #cfe8f5; border: 1px solid #2a4760;
+  }
+  #mp-pointer .tp-cfg {
+    position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 8;
+    background: #000000cc; display: none;
+  }
+  #mp-pointer .tp-cfg.open { display: block; }
+  #mp-pointer .tp-cfg-inner {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 540px; max-width: 92vw; max-height: 84vh; overflow-y: auto;
+    background: #0b1219f7; border: 1px solid #223a4e; border-radius: 14px;
+    padding: 12px 16px; color: #cfe8f5; font-size: 12px; text-align: center;
+  }
+  #mp-pointer .tp-cfg-inner h4 { margin: 0 0 6px; font-size: 14px; color: #eaf6ff; }
+  #mp-pointer .tp-cfg-inner p { margin: 0 0 8px; color: #8fb0c4; font-size: 11.5px; line-height: 1.5; }
+  #mp-pointer .tp-cfg-inner button {
+    padding: 9px 16px; border-radius: 10px; font-size: 13px; margin: 3px;
+    background: #1e88e5; color: #fff; border: 0; font-weight: 600;
+  }
+  #mp-pointer .tp-cfg-inner button.ghost { background: #16232e; color: #cfe8f5; border: 1px solid #24405a; }
+  #mp-pointer .tp-cfg-inner button.on { background: #12a86a; }
+  #mp-pointer .tp-cfg-inner label { display: block; margin: 8px 0 2px; color: #9dc0d4; font-size: 11.5px; }
+  #mp-pointer .tp-cfg-inner input[type=range] { width: 100%; accent-color: #35a7ff; }
+  #mp-pointer .tp-cfg-inner .switches { display: flex; gap: 8px; justify-content: center; margin: 6px 0; }
+  #mp-pointer .tp-cfg-inner .mono {
+    font-family: ui-monospace, Consolas, monospace; font-size: 10.5px; color: #7fa8bf;
+    margin-top: 6px; text-align: left; word-break: break-all;
+  }
+  /* ---------------- 键盘 ---------------- */
+  #mp-keyboard .kbwrap { position: absolute; left: 0; right: 0; bottom: 10px; padding: 0 10px; }
+  #kbtxt {
+    width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #2a4760;
+    background: #0e1a24; color: #eaf6ff; font-size: 15px; text-align: left;
+  }
+  #kbkeys {
+    display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px;
+    max-height: 240px; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  }
+  #kbkeys button {
+    background: #16232e; color: #cfe8f5; border: 1px solid #2a4760; border-radius: 8px;
+    padding: 8px 9px; font-size: 12px; min-width: 40px;
+  }
+  #kbkeys button:active { background: #1e88e5; }
+  #kbkeys button.acc { background: #17324a; border-color: #2f628c; color: #cde9ff; }
+  #kbkeys button.warn { background: #4a1d1d; border-color: #7a2f2f; color: #ffd9d9; }
+  /* 电平条 */
+  .meter { height: 8px; border-radius: 5px; background: #12212d; overflow: hidden; margin: 8px 0 2px; }
+  .meter > div { height: 100%; width: 0%; background: linear-gradient(90deg, #35d07f, #ffd23a, #ff5a5a); transition: width .12s; }
+  #dimmer { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: #000; opacity: 0; pointer-events: none; z-index: 23; }
+  /* ---------------- 游戏手柄（Xbox 布局） ---------------- */
+  #mp-gamepad { background: #070b10; }
+  #mp-gamepad .gp-shoulders {
+    position: absolute; top: 6px; left: 6px; right: 6px;
+    display: flex; justify-content: space-between;
+  }
+  #mp-gamepad .gp-sh { display: flex; gap: 6px; }
+  #mp-gamepad .gp-sh button {
+    width: 68px; height: 44px; border-radius: 12px; background: #16232e;
+    color: #cfe8f5; border: 1px solid #2a4760; font-size: 12.5px; font-weight: 600;
+  }
+  #mp-gamepad .gp-sh button:active, #mp-gamepad .gp-sh button.down { background: #1e88e5; }
+  #mp-gamepad .gp-leftzone, #mp-gamepad .gp-rightzone {
+    position: absolute; top: 58px; bottom: 58px; width: 50%;
+  }
+  #mp-gamepad .gp-leftzone { left: 0; }
+  #mp-gamepad .gp-rightzone { right: 0; }
+  #mp-gamepad .gp-stickbox {
+    position: absolute; width: 150px; height: 150px; border-radius: 50%;
+    background: #0d1a24cc; border: 1px solid #1e3548;
+  }
+  #mp-gamepad #gp-stick { left: 14px; top: 12px; }
+  #mp-gamepad .gp-rstick { right: 14px; bottom: 12px; }
+  #mp-gamepad .gp-knob {
+    position: absolute; left: 50%; top: 50%; width: 70px; height: 70px;
+    margin: -35px 0 0 -35px; border-radius: 50%; background: #1e88e566;
+    border: 2px solid #59b4ff; display: flex; align-items: center;
+    justify-content: center; color: #bfe9ff; font-size: 13px; font-weight: 700;
+  }
+  #mp-gamepad .gp-dpad { position: absolute; left: 22px; bottom: 14px; width: 146px; height: 146px; }
+  #mp-gamepad .gp-dpad button {
+    position: absolute; width: 48px; height: 48px; border-radius: 10px;
+    background: #16232e; color: #cfe8f5; border: 1px solid #2a4760; font-size: 14px;
+  }
+  #mp-gamepad .gp-dpad button.up { left: 49px; top: 0; }
+  #mp-gamepad .gp-dpad button.down { left: 49px; top: 98px; }
+  #mp-gamepad .gp-dpad button.left { left: 0; top: 49px; }
+  #mp-gamepad .gp-dpad button.right { left: 98px; top: 49px; }
+  #mp-gamepad .gp-dpad button:active, #mp-gamepad .gp-dpad button.down { background: #1e88e5; }
+  #mp-gamepad .gp-abxy { position: absolute; right: 10px; top: 12px; width: 176px; height: 176px; }
+  #mp-gamepad .gp-act {
+    position: absolute; width: 56px; height: 56px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px; font-weight: 700; color: #fff; border: 2px solid #ffffff33;
+  }
+  #mp-gamepad .gp-act.y { left: 60px; top: 0; background: #a08000; }
+  #mp-gamepad .gp-act.x { left: 0; top: 60px; background: #1565c0; }
+  #mp-gamepad .gp-act.b { left: 120px; top: 60px; background: #b3261e; }
+  #mp-gamepad .gp-act.a { left: 60px; top: 120px; background: #2e7d32; }
+  #mp-gamepad .gp-act:active, #mp-gamepad .gp-act.down { filter: brightness(1.6); transform: scale(0.94); }
+  #mp-gamepad .gp-center {
+    position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+    display: flex; gap: 8px; align-items: center;
+  }
+  #mp-gamepad .gp-center button {
+    padding: 10px 14px; border-radius: 10px; font-size: 12px;
+    background: #16232e; color: #cfe8f5; border: 1px solid #2a4760;
+  }
+  #mp-gamepad .gp-center button:active { background: #1e88e5; }
+  #mp-gamepad .gp-hint {
+    position: absolute; left: 50%; top: 56px; transform: translateX(-50%);
+    font-size: 10.5px; color: #6f93a9; white-space: nowrap;
+  }
+  body.gp-mode #dock { bottom: 122px; }
+  body.gp-mode #fab { bottom: 122px; }
+  body.tp-mode #dock { bottom: 54px; }
+  body.tp-mode #fab { bottom: 8px; }
+</style>
+</head>
+<body>
+<canvas id="screen"></canvas>
+
+<div id="hud">
+  <span class="pill"><span class="dot" id="dot"></span><span id="status">连接中…</span></span>
+  <span class="pill" id="fps">0 fps</span>
+  <span class="pill" id="bitrate">0 KB/s</span>
+  <span class="pill" id="lat">— ms</span>
+  <span class="spacer"></span>
+  <button id="btn-gear">⚙</button>
+</div>
+
+<div id="panel">
+  <h3>手机副屏 · 设置</h3>
+  <div class="btns">
+    <button id="btn-full">全屏横屏</button>
+    <button id="btn-kb">键盘输入</button>
+    <button id="btn-redraw">刷新画面</button>
+    <button id="btn-close">关闭</button>
+  </div>
+  <div class="btns">
+    <button id="btn-mirror">镜像主屏</button>
+    <button id="btn-extend">扩展屏</button>
+  </div>
+  <div class="row">
+    <label>画质 <span id="v-quality">60</span></label>
+    <input id="s-quality" type="range" min="20" max="90" step="5" value="60">
+  </div>
+  <div class="row">
+    <label>分辨率比例 <span id="v-scale">100%</span></label>
+    <input id="s-scale" type="range" min="40" max="100" step="5" value="100">
+  </div>
+  <div class="row">
+    <label>目标帧率 <span id="v-fps">30</span></label>
+    <input id="s-fps" type="range" min="10" max="60" step="5" value="30">
+  </div>
+  <div class="row mono" id="info">—</div>
+</div>
+
+
+<div id="dimmer"></div>
+<button id="fab">☰</button>
+<div id="dock">
+  <button data-mode="viewer"><span class="ico">🖥</span>投屏</button>
+  <button data-mode="pointer"><span class="ico">🖱</span>指针</button>
+  <button data-mode="keyboard"><span class="ico">⌨</span>键盘</button>
+  <button data-mode="mic"><span class="ico">🎤</span>麦克风</button>
+  <button data-mode="speaker"><span class="ico">🔊</span>听筒</button>
+  <button data-mode="gamepad"><span class="ico">🎮</span>手柄</button>
+  <button data-mode="sensors"><span class="ico">📈</span>传感器</button>
+</div>
+
+<!-- 指针：触控板 + 空鼠 二合一（右上角一键切换） -->
+<div class="mp" id="mp-pointer">
+  <div class="tp-area" id="tp-area">
+    <div class="tp-hint" id="tp-hint">单指滑动移动指针 · 轻点=左键 · 双指滑动=滚动 · 双指轻点=右键</div>
+  </div>
+
+  <div class="tp-top">
+    <button id="pt-air" class="tp-toggle">🎯 空鼠：关</button>
+    <button id="pt-cfg" class="tp-cfgbtn">调</button>
+  </div>
+
+  <div class="tp-cfg" id="tp-cfg">
+    <div class="tp-cfg-inner">
+      <h4>空鼠设置</h4>
+      <p>打开空鼠后：<b>左右晃手机 = 指针左右，往上抬/往下放 = 指针上下</b>，轻点屏幕=左键，长按=右键。</p>
+      <button id="btn-air-reset" class="ghost">校准</button>
+      <div class="switches">
+        <button id="air-invx" class="ghost">左右反转</button>
+        <button id="air-invy" class="ghost">上下反转</button>
+      </div>
+      <label>灵敏度 <span id="v-airsens">1.6</span></label>
+      <input id="s-airsens" type="range" min="30" max="400" step="10" value="160">
+      <label>抗抖（越大越稳、越钝） <span id="v-airfilt">50</span></label>
+      <input id="s-airfilt" type="range" min="0" max="90" step="5" value="50">
+      <label>上下移动方式</label>
+      <div class="switches">
+        <button id="air-vert-move" class="on">抬手机</button>
+        <button id="air-vert-tilt" class="ghost">转手腕</button>
+      </div>
+      <div class="mono" id="air-info">—</div>
+      <button id="pt-cfg-close" class="ghost">收起</button>
+    </div>
+  </div>
+
+  <div class="tp-bar">
+    <div class="tp-side" id="tp-left">左键<small>点一下 / 按住拖</small></div>
+    <div class="tp-mouse">
+      <div class="tp-body" id="tp-body"></div>
+      <div class="tp-wheel" id="tp-wheel"></div>
+      <div class="tp-mlabel">滚轮：上下拨动</div>
+    </div>
+    <div class="tp-side" id="tp-right">右键<small>点一下</small></div>
+  </div>
+</div>
+
+<!-- 游戏手柄（Xbox 布局：左摇杆/十字键在左，ABXY/右摇杆在右，肩键扳机在上） -->
+<div class="mp" id="mp-gamepad">
+  <div class="gp-shoulders">
+    <div class="gp-sh"><button id="gp-lt" data-trigger="lt">LT</button><button id="gp-lb" data-pad="lb">LB</button></div>
+    <div class="gp-sh"><button id="gp-rb" data-pad="rb">RB</button><button id="gp-rt" data-trigger="rt">RT</button></div>
+  </div>
+  <div class="gp-hint" id="gp-hint">虚拟 Xbox 360 手柄</div>
+
+  <div class="gp-leftzone">
+    <div class="gp-stickbox" id="gp-stick"><div class="gp-knob" id="gp-knob">左摇杆</div></div>
+    <div class="gp-dpad">
+      <button class="up" data-pad="up">▲</button>
+      <button class="left" data-pad="left">◀</button>
+      <button class="right" data-pad="right">▶</button>
+      <button class="down" data-pad="down">▼</button>
+    </div>
+  </div>
+
+  <div class="gp-rightzone">
+    <div class="gp-abxy">
+      <button class="gp-act y" data-pad="y">Y</button>
+      <button class="gp-act x" data-pad="x">X</button>
+      <button class="gp-act b" data-pad="b">B</button>
+      <button class="gp-act a" data-pad="a">A</button>
+    </div>
+    <div class="gp-stickbox gp-rstick" id="gp-rstick"><div class="gp-knob" id="gp-rknob">右摇杆</div></div>
+  </div>
+
+  <div class="gp-center">
+    <button id="gp-select" data-pad="back">BACK</button>
+    <button id="gp-start" data-pad="start">START</button>
+    <button id="gp-ls" data-pad="ls">L3</button>
+    <button id="gp-rs" data-pad="rs">R3</button>
+    <button id="gp-rumble">震动 <span id="gp-rumble-v">强</span></button>
+  </div>
+</div>
+
+<!-- 键盘 -->
+<div class="mp" id="mp-keyboard">
+  <div class="kbwrap">
+    <div id="kbkeys"></div>
+    <input id="kbtxt" autocomplete="off" autocorrect="off" autocapitalize="off"
+           spellcheck="false" placeholder="点这里打字，直接打到电脑上">
+  </div>
+</div>
+
+<!-- 麦克风 -->
+<div class="mp" id="mp-mic">
+  <div class="card">
+    <h4>🎤 手机麦克风 → 电脑</h4>
+    <p>对着手机说话，声音从电脑的音箱/耳机出来。<br>
+       用完先点「停止」再锁屏（锁屏后系统会暂停上传）。</p>
+    <button id="btn-mic">开始</button>
+    <div class="meter"><div id="mic-lvl"></div></div>
+    <div class="mono" id="mic-info">—</div>
+  </div>
+</div>
+
+<!-- 听筒 -->
+<div class="mp" id="mp-speaker">
+  <div class="card">
+    <h4>🔊 电脑声音 → 手机</h4>
+    <p>把电脑正在放的声音送到手机上听。</p>
+    <button id="btn-spk">开始</button>
+    <div class="switches">
+      <button id="spk-ear" class="ghost">听筒</button>
+      <button id="spk-loud" class="ghost on">外放</button>
+    </div>
+    <label>音量 <span id="v-spkvol">100</span></label>
+    <input id="s-spkvol" type="range" min="0" max="100" step="5" value="100">
+    <div class="mono" id="spk-info">—</div>
+  </div>
+</div>
+
+<!-- 传感器 -->
+<div class="mp" id="mp-sensors">
+  <div class="card">
+    <h4>📈 传感器</h4>
+    <div class="mono" id="sen-info">—</div>
+    <button id="btn-autobright" class="ghost">随环境光自动调屏幕亮度</button>
+    <div class="mono" id="sen-note">—</div>
+  </div>
+</div>
+
+<input id="kb" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+
+<div id="overlay">
+  <h1>手机副屏</h1>
+  <p id="ov-text">正在连接主机…</p>
+  <button id="btn-enter">进入全屏并开始</button>
+  <button id="btn-skip" class="ghost">先用着（不全屏）</button>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  window.__PM_VIEWER__ = 1;
+
+  var canvas = document.getElementById("screen");
+  var ctx = canvas.getContext("2d", { alpha: false, desynchronized: true });
+  var hud = document.getElementById("hud");
+  var overlay = document.getElementById("overlay");
+  var ovText = document.getElementById("ov-text");
+  var statusEl = document.getElementById("status");
+  var dotEl = document.getElementById("dot");
+  var fpsEl = document.getElementById("fps");
+  var latEl = document.getElementById("lat");
+  var bitrateEl = document.getElementById("bitrate");
+  var panel = document.getElementById("panel");
+  var infoEl = document.getElementById("info");
+  var kb = document.getElementById("kb");
+
+  var state = {
+    ws: null,
+    connected: false,
+    retry: 0,
+    imgW: 0,
+    imgH: 0,
+    bmp: null,
+    draw: { x: 0, y: 0, w: 1, h: 1 },
+    frames: 0,
+    bytes: 0,
+    fps: 0,
+    kbps: 0,
+    dpr: Math.min(window.devicePixelRatio || 1, 2),
+    hideTimer: null,
+    wakeLock: null,
+    server: {}
+  };
+
+  // ---------------------------------------------------------------- canvas
+  function resize() {
+    var w = window.innerWidth, h = window.innerHeight;
+    canvas.style.width = w + "px";
+    canvas.style.height = h + "px";
+    canvas.width = Math.round(w * state.dpr);
+    canvas.height = Math.round(h * state.dpr);
+    render();
+  }
+  window.addEventListener("resize", resize);
+  window.addEventListener("orientationchange", function () { setTimeout(resize, 250); });
+
+  function render() {
+    var cw = canvas.width, ch = canvas.height;
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, cw, ch);
+    if (!state.bmp) return;
+    var iw = state.bmp.width, ih = state.bmp.height;
+    var scale = Math.min(cw / iw, ch / ih);
+    var dw = Math.round(iw * scale), dh = Math.round(ih * scale);
+    var dx = Math.round((cw - dw) / 2), dy = Math.round((ch - dh) / 2);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(state.bmp, dx, dy, dw, dh);
+    state.draw = { x: dx, y: dy, w: dw, h: dh };
+  }
+
+  function showFrame(blob) {
+    if (window.createImageBitmap) {
+      createImageBitmap(blob).then(function (bmp) {
+        if (state.bmp && state.bmp.close) { try { state.bmp.close(); } catch (e) {} }
+        state.bmp = bmp;
+        state.imgW = bmp.width; state.imgH = bmp.height;
+        render();
+      }).catch(function () { fallbackImage(blob); });
+    } else {
+      fallbackImage(blob);
+    }
+  }
+
+  var objectUrl = null;
+  function fallbackImage(blob) {
+    if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null; }
+    objectUrl = URL.createObjectURL(blob);
+    var img = new Image();
+    img.onload = function () {
+      state.bmp = img;
+      state.imgW = img.naturalWidth; state.imgH = img.naturalHeight;
+      render();
+    };
+    img.src = objectUrl;
+  }
+
+  // ---------------------------------------------------------------- socket
+  function wsUrl() {
+    var proto = location.protocol === "https:" ? "wss:" : "ws:";
+    return proto + "//" + location.host + "/ws";
+  }
+
+  function connect() {
+    if (state.ws) { try { state.ws.close(); } catch (e) {} }
+    var ws = new WebSocket(wsUrl());
+    ws.binaryType = "arraybuffer";
+    state.ws = ws;
+    setStatus(false, "连接中…");
+
+    ws.onopen = function () {
+      state.connected = true;
+      state.retry = 0;
+      setStatus(true, "已连接");
+      overlay.classList.add("hidden");
+      send({ t: "stats" });
+      send({ t: "prec", on: precOn });
+    };
+    ws.onclose = function () {
+      state.connected = false;
+      setStatus(false, "已断开");
+      overlay.classList.remove("hidden");
+      ovText.textContent = "与主机的连接断开了，正在重试…";
+      state.retry = Math.min(state.retry + 1, 6);
+      if (state.retry >= 3 && window.PMBridge && window.PMBridge.reconnect) {
+        // 地址可能变了（换网络 / 重新插线），让 App 重新探测主机
+        try { PMBridge.reconnect(); } catch (e) {}
+      }
+      setTimeout(connect, 400 + 400 * state.retry);
+    };
+    ws.onerror = function () { /* onclose 会处理 */ };
+    ws.onmessage = function (ev) {
+      if (typeof ev.data !== "string") {
+        var size = ev.data.byteLength || 0;
+        state.frames++; state.bytes += size;
+        showFrame(new Blob([ev.data], { type: "image/jpeg" }));
+        return;
+      }
+      var msg;
+      try { msg = JSON.parse(ev.data); } catch (e) { return; }
+      if (msg.t === "hello") {
+        state.server = msg;
+        setStatus(true, "已连接 " + msg.w + "×" + msg.h);
+        ovText.textContent = "已连接主机（" + (msg.mode === "mirror" ? "镜像模式" : "扩展屏") + "）";
+      } else if (msg.t === "params") {
+        state.server.quality = msg.quality; state.server.scale = msg.scale; state.server.fps = msg.fps;
+        syncPanel(msg.quality, msg.scale, msg.fps, false);
+      } else if (msg.t === "stats") {
+        state.server = Object.assign(state.server || {}, msg);
+        renderInfo();
+      } else if (msg.t === "pong") {
+        // latency = now - ts（WebSocket 往返）
+        var ms = Date.now() - msg.ts;
+        state.rtt = state.rtt ? (state.rtt * 0.7 + ms * 0.3) : ms;
+        state.rttMax = Math.max(state.rttMax || 0, ms);
+      } else if (msg.t === "mode") {
+        setStatus(true, "已切换为" + (msg.mode === "mirror" ? "镜像主屏" : "扩展屏"));
+      } else if (msg.t === "padstate") {
+        gp.padOn = !!msg.on;
+        gp.driver = !!msg.driver;
+        if (gp.padOn) {
+          gpReleaseAll();
+          gpFlush();
+          gpHint(gp.driver ? "✅ 真 Xbox 手柄已连接（游戏里能震动）" : "⚠️ 没有 ViGEmBus 驱动，用键盘模拟");
+        } else if (modeIs("gamepad")) {
+          gpHint(msg.error ? ("手柄打不开：" + msg.error) : "手柄已断开");
+        }
+      } else if (msg.t === "rumble") {
+        onRumble(msg.l, msg.r);
+      } else if (msg.t === "aspk") {
+        onAudioChunk(msg);
+      } else if (msg.t === "audio") {
+        if (msg.k === "mic" && msg.state && !msg.state.mic_on && micState.on) {
+          micStop();
+        }
+        if (msg.k === "spk" && msg.state && !msg.state.spk_on && spkOn) {
+          spkStop();
+        }
+        if (msg.error) setStatus(true, "音频: " + msg.error);
+      }
+    };
+  }
+
+  function send(obj) {
+    if (state.ws && state.ws.readyState === 1) {
+      state.ws.send(JSON.stringify(obj));
+    }
+  }
+
+  function setStatus(on, text) {
+    statusEl.textContent = text;
+    dotEl.className = "dot" + (on ? " on" : "");
+  }
+
+  // --------------------------------------------------------------- counters
+  setInterval(function () {
+    state.fps = state.frames;
+    state.kbps = Math.round(state.bytes / 1024);
+    state.frames = 0; state.bytes = 0;
+    fpsEl.textContent = state.fps + " fps";
+    bitrateEl.textContent = state.kbps + " KB/s";
+    latEl.textContent = (state.rtt ? state.rtt.toFixed(0) : "—") + " ms";
+  }, 1000);
+
+  setInterval(function () { if (state.connected) send({ t: "stats" }); }, 2000);
+
+  // 每 500ms 打一次 ping，测 WebSocket 往返延迟
+  setInterval(function () {
+    if (!state.connected) return;
+    send({ t: "ping", ts: Date.now() });
+    state.rttMax = 0;
+  }, 500);
+
+  // 让主机端能看到手机端的实际状态，便于排查问题
+  setInterval(function () {
+    if (!state.connected) return;
+    send({
+      t: "client",
+      state: {
+        vw: window.innerWidth, vh: window.innerHeight,
+        canvas: [canvas.width, canvas.height],
+        draw: [state.draw.x, state.draw.y, state.draw.w, state.draw.h],
+        img: [state.imgW, state.imgH],
+        fps: state.fps, kbps: state.kbps,
+        rtt: state.rtt ? Math.round(state.rtt * 10) / 10 : null,
+        rttMax: state.rttMax || null,
+        ua: navigator.userAgent.slice(0, 120),
+        fs: !!document.fullscreenElement,
+        vis: document.visibilityState
+      }
+    });
+  }, 2000);
+
+  // ----------------------------------------------------------------- touch
+  var touch = {
+    active: false,
+    id: null,
+    mode: "mouse",
+    startX: 0, startY: 0,
+    lastX: 0, lastY: 0,
+    lastSend: 0,
+    longTimer: null,
+    moved: false,
+    multi: 0,
+    scrollAcc: 0
+  };
+
+  function toNorm(clientX, clientY) {
+    var r = canvas.getBoundingClientRect();
+    var d = state.draw;
+    var x = (clientX - r.left) * state.dpr;
+    var y = (clientY - r.top) * state.dpr;
+    var fx = (x - d.x) / Math.max(1, d.w);
+    var fy = (y - d.y) / Math.max(1, d.h);
+    return [Math.max(0, Math.min(1, fx)), Math.max(0, Math.min(1, fy))];
+  }
+
+  function moveSend(clientX, clientY, force) {
+    var now = Date.now();
+    if (!force && now - touch.lastSend < 16) return;
+    touch.lastSend = now;
+    var p = toNorm(clientX, clientY);
+    send({ t: "m", a: "move", x: p[0], y: p[1] });
+  }
+
+  function onStart(ev) {
+    if (MODE !== "viewer") return;
+    ev.preventDefault();
+    hideHudSoon();
+    var t = ev.touches[0];
+    if (ev.touches.length >= 2) {
+      if (touch.mode === "mouse" && touch.active) send({ t: "m", a: "up" });
+      touch.mode = "scroll";
+      touch.multi = ev.touches.length;
+      touch.startY = (ev.touches[0].clientY + ev.touches[1].clientY) / 2;
+      touch.scrollAcc = 0;
+      touch.active = false;
+      clearTimeout(touch.longTimer);
+      return;
+    }
+    touch.mode = "mouse";
+    touch.active = true;
+    touch.id = t.identifier;
+    touch.startX = t.clientX; touch.startY = t.clientY;
+    touch.lastX = t.clientX; touch.lastY = t.clientY;
+    touch.moved = false;
+    var p = toNorm(t.clientX, t.clientY);
+    send({ t: "m", a: "down", x: p[0], y: p[1] });
+    clearTimeout(touch.longTimer);
+    touch.longTimer = setTimeout(function () {
+      if (touch.active && !touch.moved) {
+        send({ t: "m", a: "up" });
+        send({ t: "m", a: "rclick", x: toNorm(touch.lastX, touch.lastY)[0], y: toNorm(touch.lastX, touch.lastY)[1] });
+        touch.active = false;
+      }
+    }, 620);
+  }
+
+  function onMove(ev) {
+    if (MODE !== "viewer") return;
+    ev.preventDefault();
+    if (touch.mode === "scroll") {
+      if (ev.touches.length >= 2) {
+        var cy = (ev.touches[0].clientY + ev.touches[1].clientY) / 2;
+        touch.scrollAcc += (touch.startY - cy);
+        touch.startY = cy;
+        while (Math.abs(touch.scrollAcc) >= 40) {
+          var dir = touch.scrollAcc > 0 ? 120 : -120;
+          send({ t: "m", a: "wheel", d: dir * 2 });
+          touch.scrollAcc -= touch.scrollAcc > 0 ? 40 : -40;
+        }
+      }
+      return;
+    }
+    if (!touch.active) return;
+    var t = ev.touches[0];
+    if (!t) return;
+    if (Math.abs(t.clientX - touch.startX) + Math.abs(t.clientY - touch.startY) > 6) {
+      touch.moved = true;
+      clearTimeout(touch.longTimer);
+    }
+    touch.lastX = t.clientX; touch.lastY = t.clientY;
+    moveSend(t.clientX, t.clientY);
+  }
+
+  function onEnd(ev) {
+    if (MODE !== "viewer") return;
+    ev.preventDefault();
+    clearTimeout(touch.longTimer);
+    if (touch.mode === "scroll") {
+      if (ev.touches.length === 0) { touch.mode = "mouse"; }
+      return;
+    }
+    if (!touch.active) return;
+    touch.active = false;
+    send({ t: "m", a: "up" });
+    if (!touch.moved) {
+      // 轻点 = 单击（按下时已经发过 down）
+      var p = toNorm(touch.lastX, touch.lastY);
+      send({ t: "m", a: "click", x: p[0], y: p[1], tap: true });
+    }
+  }
+
+  canvas.addEventListener("touchstart", onStart, { passive: false });
+  canvas.addEventListener("touchmove", onMove, { passive: false });
+  canvas.addEventListener("touchend", onEnd, { passive: false });
+  canvas.addEventListener("touchcancel", function (e) {
+    e.preventDefault();
+    clearTimeout(touch.longTimer);
+    if (touch.active) send({ t: "m", a: "up" });
+    touch.active = false; touch.mode = "mouse";
+  }, { passive: false });
+
+  // 鼠标（桌面浏览器调试用）
+  canvas.addEventListener("mousedown", function (e) {
+    var p = toNorm(e.clientX, e.clientY);
+    send({ t: "m", a: "down", x: p[0], y: p[1] });
+  });
+  canvas.addEventListener("mousemove", function (e) {
+    if (e.buttons) moveSend(e.clientX, e.clientY, true);
+  });
+  canvas.addEventListener("mouseup", function (e) {
+    var p = toNorm(e.clientX, e.clientY);
+    send({ t: "m", a: "up" });
+    send({ t: "m", a: "click", x: p[0], y: p[1] });
+  });
+
+  // ------------------------------------------------------------------- HUD
+  function hideHudSoon() {
+    clearTimeout(state.hideTimer);
+    hud.classList.remove("hidden");
+    state.hideTimer = setTimeout(function () { hud.classList.add("hidden"); }, 2600);
+  }
+  document.getElementById("btn-gear").addEventListener("click", function (e) {
+    e.stopPropagation();
+    panel.classList.toggle("open");
+    if (panel.classList.contains("open")) send({ t: "stats" });
+  });
+  document.getElementById("btn-close").addEventListener("click", function () {
+    panel.classList.remove("open");
+  });
+
+  function syncPanel(quality, scale, fps, notify) {
+    if (quality != null) { document.getElementById("s-quality").value = quality; document.getElementById("v-quality").textContent = quality; }
+    if (scale != null) { document.getElementById("s-scale").value = Math.round(scale * 100); document.getElementById("v-scale").textContent = Math.round(scale * 100) + "%"; }
+    if (fps != null) { document.getElementById("s-fps").value = fps; document.getElementById("v-fps").textContent = fps; }
+  }
+  var debounce = {};
+  function onChange(key, build) {
+    return function (e) {
+      var v = e.target.value;
+      clearTimeout(debounce[key]);
+      debounce[key] = setTimeout(function () { send(build(v)); }, 180);
+    };
+  }
+  document.getElementById("s-quality").addEventListener("input", function (e) {
+    document.getElementById("v-quality").textContent = e.target.value;
+    if (!panel.classList.contains("open")) return;
+    clearTimeout(debounce.q);
+    debounce.q = setTimeout(function () { send({ t: "quality", v: parseInt(e.target.value, 10) }); }, 200);
+  });
+  document.getElementById("s-scale").addEventListener("input", function (e) {
+    document.getElementById("v-scale").textContent = e.target.value + "%";
+    if (!panel.classList.contains("open")) return;
+    clearTimeout(debounce.s);
+    debounce.s = setTimeout(function () { send({ t: "scale", v: parseInt(e.target.value, 10) / 100 }); }, 200);
+  });
+  document.getElementById("s-fps").addEventListener("input", function (e) {
+    document.getElementById("v-fps").textContent = e.target.value;
+    if (!panel.classList.contains("open")) return;
+    clearTimeout(debounce.f);
+    debounce.f = setTimeout(function () { send({ t: "fps", v: parseInt(e.target.value, 10) }); }, 200);
+  });
+  document.getElementById("btn-redraw").addEventListener("click", function () { send({ t: "redraw" }); });
+  document.getElementById("btn-mirror").addEventListener("click", function () {
+    send({ t: "mode", v: "mirror" });
+    panel.classList.remove("open");
+  });
+  document.getElementById("btn-extend").addEventListener("click", function () {
+    send({ t: "mode", v: "extend" });
+    panel.classList.remove("open");
+  });
+
+  function renderInfo() {
+    var s = state.server || {};
+    var lines = [];
+    var isUsb = location.host.indexOf("127.0.0.1") === 0 || location.host.indexOf("localhost") === 0;
+    if (s.lan_url) {
+      lines.push("Wi-Fi 地址: " + s.lan_url);
+    } else {
+      var lan = /[?&]lan=([^&]+)/.exec(location.search || '');
+      if (lan && lan[1]) { lines.push("Wi-Fi 地址: http://" + decodeURIComponent(lan[1]) + "/"); }
+    }
+    lines.push("当前连接: " + (isUsb ? "数据线 (USB)" : "Wi-Fi") + " · " + location.host);
+    if (s.w) lines.push("屏幕: " + s.w + "×" + s.h + (s.mode ? " · " + (s.mode === "mirror" ? "镜像" : "扩展") : ""));
+    if (s.encode_ms != null) lines.push("编码耗时: " + s.encode_ms + " ms");
+    if (s.frames != null) lines.push("已推送帧: " + s.frames);
+    if (s.rect) lines.push("桌面位置: " + s.rect.join(","));
+    if (state.kbps) lines.push("当前码率: " + state.kbps + " KB/s · " + state.fps + " fps");
+    infoEl.textContent = lines.join("\n");
+  }
+  setInterval(renderInfo, 1500);
+
+  // ------------------------------------------------------------- fullscreen
+  var waked = false;
+  async function enterFullscreen() {
+    overlay.classList.add("hidden");
+    try {
+      if (document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+      }
+    } catch (e) {}
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        await screen.orientation.lock("landscape");
+      }
+    } catch (e) {}
+    requestWakeLock();
+    setTimeout(resize, 350);
+  }
+  async function requestWakeLock() {
+    try {
+      if ("wakeLock" in navigator && !state.wakeLock) {
+        state.wakeLock = await navigator.wakeLock.request("screen");
+        state.wakeLock.addEventListener("release", function () { state.wakeLock = null; });
+        waked = true;
+      }
+    } catch (e) {}
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible" && waked) requestWakeLock();
+  });
+  document.getElementById("btn-enter").addEventListener("click", function () {
+    enterFullscreen();
+    overlay.classList.add("hidden");
+    hideHudSoon();
+  });
+  document.getElementById("btn-skip").addEventListener("click", function () {
+    overlay.classList.add("hidden");
+    requestWakeLock();
+    hideHudSoon();
+  });
+  document.getElementById("btn-full").addEventListener("click", function () {
+    if (document.fullscreenElement) {
+      document.exitFullscreen();
+      try { screen.orientation.unlock(); } catch (e) {}
+    } else {
+      enterFullscreen();
+    }
+    panel.classList.remove("open");
+  });
+
+  // ---------------------------------------------------------------- keyboard
+  document.getElementById("btn-kb").addEventListener("click", function () {
+    panel.classList.remove("open");
+    kb.value = "";
+    kb.style.left = "0px"; kb.style.top = "40%"; kb.style.width = "1px"; kb.style.height = "1px";
+    kb.focus();
+  });
+  kb.addEventListener("input", function () {
+    var v = kb.value;
+    if (v) { send({ t: "k", text: v }); kb.value = ""; }
+  });
+  kb.addEventListener("keydown", function (e) {
+    if (e.key === "Backspace") { send({ t: "k", vk: 8 }); e.preventDefault(); }
+    else if (e.key === "Enter") { send({ t: "k", vk: 13 }); e.preventDefault(); }
+    else if (e.key === "Escape") { send({ t: "k", vk: 27 }); e.preventDefault(); }
+    else if (e.key === "Tab") { send({ t: "k", vk: 9 }); e.preventDefault(); }
+  });
+
+
+  // ============================================================ 模式切换
+  var MODE = "viewer";
+  var precOn = false;
+  var fabEl = document.getElementById("fab");
+  var dockEl = document.getElementById("dock");
+  var dockTimer = null;
+
+  // ---------- 震动反馈：所有按钮/点击都带一下 ----------
+  var lastBuzz = 0;
+  function haptic(ms) {
+    var now = Date.now();
+    if (now - lastBuzz < 25) return;      // 防止连点把马达打爆
+    lastBuzz = now;
+    try {
+      if (window.PMBridge && PMBridge.buzz) PMBridge.buzz(ms || 12);
+    } catch (e) {}
+  }
+  function hapticSoft() { haptic(8); }
+
+  function showDock(on) {
+    if (on) {
+      dockEl.classList.add("open");
+      fabEl.classList.add("on");
+      clearTimeout(dockTimer);
+      dockTimer = setTimeout(function () { showDock(false); }, 7000);
+    } else {
+      dockEl.classList.remove("open");
+      fabEl.classList.remove("on");
+    }
+  }
+  fabEl.addEventListener("click", function (e) {
+    e.stopPropagation();
+    haptic(14);
+    showDock(!dockEl.classList.contains("open"));
+  });
+
+  function modeIs(m) { return MODE === m; }
+
+  function setMode(mode) {
+    MODE = mode;
+    try { if (window.PMBridge && PMBridge.setMode) PMBridge.setMode(mode); } catch (e) {}
+    // 触控板 / 空鼠用相对移动，必须临时关掉系统鼠标加速才能 1:1 跟手
+    var needPrec = (mode === "pointer");
+    if (needPrec !== precOn) {
+      precOn = needPrec;
+      send({ t: "prec", on: needPrec });
+    }
+    var btns = dockEl.querySelectorAll("button");
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].classList.toggle("on", btns[i].getAttribute("data-mode") === mode);
+    }
+    var panels = document.querySelectorAll(".mp");
+    for (var j = 0; j < panels.length; j++) {
+      panels[j].classList.toggle("on", panels[j].id === "mp-" + mode);
+    }
+    if (mode !== "pointer") airStop();
+    if (mode === "sensors") sensorPoll(true); else sensorPoll(false);
+    if (mode === "keyboard") {
+      setTimeout(function () { var t = document.getElementById("kbtxt"); if (t) t.focus(); }, 60);
+    }
+    document.body.classList.toggle("tp-mode", mode === "pointer");
+    document.body.classList.toggle("gp-mode", mode === "gamepad");
+    if (mode === "gamepad") gamepadEnter(); else gamepadLeave();
+    hideHudSoon();
+  }
+  var modeBtns = dockEl.querySelectorAll("button");
+  for (var mi = 0; mi < modeBtns.length; mi++) {
+    modeBtns[mi].addEventListener("click", function (e) {
+      e.stopPropagation();
+      haptic(14);
+      var want = this.getAttribute("data-mode");
+      if (want === MODE) {
+        // 再点一次当前模式 = 收起工具条
+        showDock(false);
+        return;
+      }
+      setMode(want);
+      showDock(false);      // 选完立刻收起，不挡视线
+    });
+  }
+
+  // ============================================================ 触控板
+  var tp = { id: null, lastX: 0, lastY: 0, moved: false, scrolled: false,
+             sens: 1.0, lastTap: 0, twoStart: 0, holdTimer: null, holding: false };
+  var tpArea = document.getElementById("tp-area");
+
+  // 触控板灵敏度固定 1:1（手指移动多少像素，指针就移动多少），不做缩放
+  tp.sens = 1.0;
+
+  function tpMove(dx, dy) {
+    var vx = dx * tp.sens, vy = dy * tp.sens;
+    if (Math.abs(vx) < 0.05 && Math.abs(vy) < 0.05) return;
+    send({ t: "mrel", dx: vx, dy: vy });
+  }
+
+  // ---- 触摸区：滑动移动、轻点左键、双指滚动/右键 ----
+  tpArea.addEventListener("touchstart", function (ev) {
+    ev.preventDefault();
+    hideHudSoon();
+    if (air.on) {
+      // 空鼠模式下：点=左键，长按=右键，不再拖动移动
+      airTapPressed();
+      return;
+    }
+    if (ev.touches.length >= 2) {
+      tp.id = null;
+      tp.scrolled = true;
+      tp.moved = true;
+      tp.twoStart = Date.now();
+      tp.lastY = (ev.touches[0].clientY + ev.touches[1].clientY) / 2;
+      hapticSoft();
+      return;
+    }
+    var t = ev.touches[0];
+    tp.id = t.identifier;
+    tp.lastX = t.clientX; tp.lastY = t.clientY;
+    tp.startX = t.clientX; tp.startY = t.clientY;
+    tp.moved = false; tp.scrolled = false;
+  }, { passive: false });
+
+  tpArea.addEventListener("touchmove", function (ev) {
+    ev.preventDefault();
+    if (air.on) { airTapMoved(); return; }
+    if (tp.scrolled) {
+      if (ev.touches.length >= 2) {
+        var cy = (ev.touches[0].clientY + ev.touches[1].clientY) / 2;
+        var d = tp.lastY - cy;
+        tp.lastY = cy;
+        if (Math.abs(d) >= 1) send({ t: "m", a: "wheel", d: Math.round(d * 12) });
+      }
+      return;
+    }
+    if (tp.id === null) return;
+    var t = ev.touches[0];
+    if (!t) return;
+    var dx = t.clientX - tp.lastX, dy = t.clientY - tp.lastY;
+    tp.lastX = t.clientX; tp.lastY = t.clientY;
+    if (Math.abs(t.clientX - tp.startX) + Math.abs(t.clientY - tp.startY) > 5) tp.moved = true;
+    tpMove(dx, dy);
+  }, { passive: false });
+
+  tpArea.addEventListener("touchend", function (ev) {
+    ev.preventDefault();
+    if (air.on) { airTapReleased(); return; }
+    if (tp.scrolled) {
+      if (ev.touches.length === 0) {
+        if (Date.now() - tp.twoStart < 260) {
+          send({ t: "mbtn", b: "right", a: "click" });
+          haptic(18);
+        }
+        tp.scrolled = false;
+        tp.moved = false;
+      }
+      return;
+    }
+    if (tp.id === null) return;
+    tp.id = null;
+    if (!tp.moved) {
+      var now = Date.now();
+      if (now - tp.lastTap < 280) {
+        send({ t: "mbtn", b: "left", a: "dclick" });
+        haptic(22);
+        tp.lastTap = 0;
+      } else {
+        send({ t: "mbtn", b: "left", a: "click" });
+        haptic(14);
+        tp.lastTap = now;
+      }
+    }
+  }, { passive: false });
+  tpArea.addEventListener("touchcancel", function () { tp.id = null; tp.scrolled = false; });
+
+  // ---- 底部左/右键：点一下=单击；按住不动=按住左键（拖拽） ----
+  function bindSideButton(el, button) {
+    var pressed = false;
+    el.addEventListener("touchstart", function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      pressed = true;
+      haptic(14);
+      el.classList.add("down");
+      clearTimeout(tp.holdTimer);
+      if (button === "left") {
+        tp.holdTimer = setTimeout(function () {
+          if (pressed) {
+            send({ t: "mbtn", b: "left", a: "down" });
+            tp.holding = true;
+            haptic(24);
+          }
+        }, 260);
+      }
+    }, { passive: false });
+    function finish() {
+      if (!pressed) return;
+      pressed = false;
+      clearTimeout(tp.holdTimer);
+      el.classList.remove("down");
+      if (tp.holding) {
+        send({ t: "mbtn", b: "left", a: "up" });
+        tp.holding = false;
+      } else {
+        send({ t: "mbtn", b: button, a: "click" });
+        haptic(16);
+      }
+    }
+    el.addEventListener("touchend", function (ev) { ev.preventDefault(); finish(); }, { passive: false });
+    el.addEventListener("touchcancel", function () { pressed = false; clearTimeout(tp.holdTimer); el.classList.remove("down"); if (tp.holding) { send({ t: "mbtn", b: "left", a: "up" }); tp.holding = false; } });
+  }
+  bindSideButton(document.getElementById("tp-left"), "left");
+  bindSideButton(document.getElementById("tp-right"), "right");
+
+  // ---- 巨型鼠标上的滚轮：上下拨 = 滚轮；点一下 = 中键 ----
+  var wheel = { id: null, lastY: 0, acc: 0, moved: false };
+  var wheelEl = document.getElementById("tp-wheel");
+  wheelEl.addEventListener("touchstart", function (ev) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    var t = ev.touches[0];
+    wheel.id = t.identifier;
+    wheel.lastY = t.clientY;
+    wheel.acc = 0;
+    wheel.moved = false;
+    wheelEl.classList.add("active");
+    hapticSoft();
+  }, { passive: false });
+  wheelEl.addEventListener("touchmove", function (ev) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (wheel.id === null) return;
+    var t = ev.touches[0];
+    if (!t) return;
+    var d = wheel.lastY - t.clientY;   // 往上拨 = 正数
+    wheel.lastY = t.clientY;
+    wheel.acc += d;
+    if (Math.abs(d) > 2) wheel.moved = true;
+    while (Math.abs(wheel.acc) >= 12) {
+      var notch = wheel.acc > 0 ? 120 : -120;
+      send({ t: "m", a: "wheel", d: notch });
+      wheel.acc -= wheel.acc > 0 ? 12 : -12;
+      haptic(6);
+    }
+  }, { passive: false });
+  wheelEl.addEventListener("touchend", function (ev) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    wheelEl.classList.remove("active");
+    if (wheel.id !== null && !wheel.moved) {
+      send({ t: "mbtn", b: "middle", a: "click" });
+      haptic(14);
+    }
+    wheel.id = null;
+  }, { passive: false });
+  wheelEl.addEventListener("touchcancel", function () { wheelEl.classList.remove("active"); wheel.id = null; });
+
+  // 点鼠标身体 = 左键
+  document.getElementById("tp-body").addEventListener("click", function (e) {
+    e.stopPropagation();
+    send({ t: "mbtn", b: "left", a: "click" });
+    haptic(14);
+  });
+
+  // 手机底部实体/电容导航键：左（菜单/多任务）=左键，右（返回）=右键
+  // Java 那边在非投屏模式下会拦住这两个键并调用这里
+  window.__PMBack = function () { send({ t: "mbtn", b: "left", a: "click" }); haptic(16); return true; };
+
+  // ============================================================ 空中鼠标
+  var air = {
+    on: false, sens: 1.6, invX: false, invY: false, filt: 0.5,
+    vertMode: "move", vy: 0,
+    lastYaw: null, lastPitch: null, sx: 0, sy: 0, timer: null, info: 0
+  };
+
+  function airStart() {
+    if (!window.PMBridge || !PMBridge.sensorJson) {
+      document.getElementById("air-info").textContent = "这个页面拿不到传感器（用 App 打开）";
+      return;
+    }
+    try { PMBridge.sensorOn(); } catch (e) {}
+    air.on = true;
+    air.lastYaw = null;
+    air.lastPitch = null;
+    air.sx = air.sy = 0;
+    air.vy = 0;
+    var toggle = document.getElementById("pt-air");
+    toggle.textContent = "🎯 空鼠：开";
+    toggle.classList.add("on");
+    document.getElementById("tp-hint").textContent =
+      "空鼠已开：晃手机=左右，抬/放手机=上下 · 轻点=左键 · 长按=右键";
+    document.getElementById("air-info").textContent = "运行中…（融合传感器）";
+    if (!air.timer) air.timer = setInterval(airTick, 16);
+  }
+  function airStop() {
+    air.on = false;
+    var toggle = document.getElementById("pt-air");
+    if (toggle) {
+      toggle.textContent = "🎯 空鼠：关";
+      toggle.classList.remove("on");
+    }
+    var hint = document.getElementById("tp-hint");
+    if (hint) {
+      hint.textContent = "单指滑动移动指针 · 轻点=左键 · 双指滑动=滚动 · 双指轻点=右键";
+    }
+    var info = document.getElementById("air-info");
+    if (info) info.textContent = "已停止";
+  }
+
+  function airTick() {
+    if (!air.on) return;
+    var s;
+    try { s = JSON.parse(PMBridge.sensorJson() || "{}"); } catch (e) { return; }
+    if (!s.ok) return;
+    var yaw = s.yaw, pitch = s.pitch;
+    if (air.lastYaw === null) { air.lastYaw = yaw; air.lastPitch = pitch; return; }
+    var dyaw = yaw - air.lastYaw;
+    if (dyaw > 180) dyaw -= 360;
+    if (dyaw < -180) dyaw += 360;
+    var dpitch = pitch - air.lastPitch;
+    air.lastYaw = yaw; air.lastPitch = pitch;
+
+    // 抗抖动：死区 + 单步限幅 + 低通（filter 越大越稳）
+    var a = Math.max(0, Math.min(0.92, air.filt));
+    var k = 1 - a;
+    if (Math.abs(dyaw) < 0.12) dyaw = 0;
+    if (Math.abs(dpitch) < 0.12) dpitch = 0;
+    dyaw = Math.max(-7, Math.min(7, dyaw));
+    dpitch = Math.max(-7, Math.min(7, dpitch));
+    air.sx = air.sx * a + dyaw * k;
+    air.sy = air.sy * a + dpitch * k;
+
+    var gain = 5.0 * air.sens;
+    var dx = air.sx * gain * (air.invX ? -1 : 1);
+
+    var dy = 0;
+    if (air.vertMode === "move") {
+      // 用"线性加速度"检测把手机往上抬 / 往下放：
+      // 先积分成速度，再乘系数变成指针位移；速度带衰减，松手就停，不会飘。
+      var lu = (typeof s.lu === "number") ? s.lu : 0;
+      if (Math.abs(lu) < 0.10) lu = 0;             // 死区：轻微抖动不算
+      if (lu > 6) lu = 6;
+      if (lu < -6) lu = -6;
+      air.vy = air.vy * 0.90 + lu * 0.10;
+      if (Math.abs(air.vy) < 0.015) air.vy = 0;
+      dy = -air.vy * 11.0 * air.sens;              // 往上加速 → 指针上移
+      if (Math.abs(dy) < 0.3) dy = 0;
+      if (air.invY) dy = -dy;
+    } else {
+      dy = -air.sy * gain * (air.invY ? -1 : 1);
+    }
+    if (Math.abs(dx) < 0.35) dx = 0;
+    if (Math.abs(dy) < 0.35) dy = 0;
+    if (dx || dy) send({ t: "mrel", dx: dx, dy: dy });
+
+    air.info++;
+    if (air.info % 12 === 0) {
+      document.getElementById("air-info").textContent =
+        "yaw " + yaw.toFixed(1) + "°  pitch " + pitch.toFixed(1) +
+        "°  roll " + (s.roll || 0).toFixed(1) + "°" +
+        (s.rotvec ? "  (融合传感器)" : "");
+    }
+  }
+
+  var airSensEl = document.getElementById("s-airsens");
+  function airSensUpd() {
+    air.sens = parseFloat(airSensEl.value) / 100;
+    document.getElementById("v-airsens").textContent = air.sens.toFixed(1);
+  }
+  airSensEl.addEventListener("input", airSensUpd);
+  airSensUpd();
+
+  var airFiltEl = document.getElementById("s-airfilt");
+  function airFiltUpd() {
+    air.filt = parseFloat(airFiltEl.value) / 100;
+    document.getElementById("v-airfilt").textContent = airFiltEl.value;
+  }
+  airFiltEl.addEventListener("input", airFiltUpd);
+  airFiltUpd();
+
+  // 顶部「空鼠：开/关」大开关 —— 一个按钮切换两种操作
+  document.getElementById("pt-air").addEventListener("click", function (e) {
+    e.stopPropagation();
+    haptic(18);
+    if (air.on) airStop(); else airStart();
+  });
+  document.getElementById("pt-cfg").addEventListener("click", function (e) {
+    e.stopPropagation();
+    haptic(14);
+    document.getElementById("tp-cfg").classList.add("open");
+  });
+  document.getElementById("pt-cfg-close").addEventListener("click", function (e) {
+    e.stopPropagation();
+    haptic(14);
+    document.getElementById("tp-cfg").classList.remove("open");
+  });
+  document.getElementById("btn-air-reset").addEventListener("click", function (e) {
+    e.stopPropagation();
+    haptic(16);
+    air.lastYaw = null;
+    air.lastPitch = null;
+    air.sx = air.sy = 0;
+    document.getElementById("air-info").textContent = "已校准";
+  });
+  document.getElementById("air-vert-move").addEventListener("click", function (e) {
+    e.stopPropagation();
+    haptic(14);
+    air.vertMode = "move";
+    this.classList.add("on");
+    this.classList.remove("ghost");
+    var t = document.getElementById("air-vert-tilt");
+    t.classList.remove("on");
+    t.classList.add("ghost");
+    document.getElementById("air-info").textContent = "上下：抬起/放下手机";
+  });
+  document.getElementById("air-vert-tilt").addEventListener("click", function (e) {
+    e.stopPropagation();
+    haptic(14);
+    air.vertMode = "tilt";
+    this.classList.add("on");
+    this.classList.remove("ghost");
+    var m = document.getElementById("air-vert-move");
+    m.classList.remove("on");
+    m.classList.add("ghost");
+    document.getElementById("air-info").textContent = "上下：转手腕";
+  });
+
+  document.getElementById("air-invx").addEventListener("click", function (e) {
+    e.stopPropagation();
+    haptic(14);
+    air.invX = !air.invX;
+    this.classList.toggle("on", air.invX);
+  });
+  document.getElementById("air-invy").addEventListener("click", function (e) {
+    e.stopPropagation();
+    haptic(14);
+    air.invY = !air.invY;
+    this.classList.toggle("on", air.invY);
+  });
+
+  // 空鼠模式下：轻点=左键，长按=右键
+  var airTap = { timer: null, fired: false, moved: false };
+  function airTapPressed() {
+    airTap.fired = false;
+    airTap.moved = false;
+    clearTimeout(airTap.timer);
+    airTap.timer = setTimeout(function () {
+      if (airTap.moved) return;
+      send({ t: "mbtn", b: "right", a: "click" });
+      airTap.fired = true;
+      haptic(24);
+    }, 520);
+  }
+  function airTapMoved() { airTap.moved = true; clearTimeout(airTap.timer); }
+  function airTapReleased() {
+    clearTimeout(airTap.timer);
+    if (!airTap.fired && !airTap.moved) {
+      send({ t: "mbtn", b: "left", a: "click" });
+      haptic(14);
+    }
+  }
+  // （空鼠点击逻辑已并到触控区，见 airTapPressed）
+
+  // ============================================================ 键盘
+  (function buildKeys() {
+    var box = document.getElementById("kbkeys");
+    if (!box) return;
+    var keys = [
+      ["Esc", "esc"], ["Tab", "tab"], ["←", "left"], ["↑", "up"], ["↓", "down"], ["→", "right"],
+      ["Backsp", "backspace"], ["Enter", "enter"], ["Del", "delete"], ["Home", "home"],
+      ["End", "end"], ["PgUp", "pgup"], ["PgDn", "pgdn"], ["Caps", "capslock"],
+      ["Ctrl", "ctrl"], ["Shift", "shift"], ["Alt", "alt"], ["Win", "win"],
+      ["F2", "f2"], ["F5", "f5"], ["F11", "f11"], ["PrtSc", "printscreen"],
+      ["音量-", "volume_down"], ["音量+", "volume_up"], ["静音", "volume_mute"],
+      ["播放", "media_play"], ["下一首", "media_next"]
+    ];
+    for (var i = 0; i < keys.length; i++) {
+      var b = document.createElement("button");
+      b.textContent = keys[i][0];
+      b.setAttribute("data-k", keys[i][1]);
+      b.addEventListener("click", function (e) {
+        e.stopPropagation();
+        haptic(14);
+        send({ t: "k", key: this.getAttribute("data-k") });
+      });
+      box.appendChild(b);
+    }
+    var combos = [
+      ["复制 Ctrl+C", ["ctrl", "c"]], ["粘贴 Ctrl+V", ["ctrl", "v"]],
+      ["剪切 Ctrl+X", ["ctrl", "x"]], ["撤销 Ctrl+Z", ["ctrl", "z"]],
+      ["全选 Ctrl+A", ["ctrl", "a"]], ["保存 Ctrl+S", ["ctrl", "s"]],
+      ["切换窗口 Alt+Tab", ["alt", "tab"]], ["关窗口 Alt+F4", ["alt", "f4"]],
+      ["显示桌面 Win+D", ["win", "d"]], ["文件管理器 Win+E", ["win", "e"]],
+      ["任务管理器", ["ctrl", "shift", "esc"]], ["截图 Win+Shift+S", ["win", "shift", "s"]]
+    ];
+    for (var j = 0; j < combos.length; j++) {
+      var c = document.createElement("button");
+      c.textContent = combos[j][0];
+      c.className = "acc";
+      c.setAttribute("data-combo", combos[j][1].join(","));
+      c.addEventListener("click", function (e) {
+        e.stopPropagation();
+        haptic(16);
+        send({ t: "k", combo: this.getAttribute("data-combo").split(",") });
+      });
+      box.appendChild(c);
+    }
+    var end = document.createElement("button");
+    end.textContent = "退出键盘模式";
+    end.className = "warn";
+    end.addEventListener("click", function (e) {
+      e.stopPropagation();
+      haptic(16);
+      setMode("viewer");
+    });
+    box.appendChild(end);
+  })();
+
+  var kbtxt = document.getElementById("kbtxt");
+  kbtxt.addEventListener("input", function () {
+    if (kbtxt.value) { send({ t: "k", text: kbtxt.value }); kbtxt.value = ""; hapticSoft(); }
+  });
+  kbtxt.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { send({ t: "k", key: "enter" }); e.preventDefault(); haptic(14); }
+    else if (e.key === "Backspace" && !kbtxt.value) { send({ t: "k", key: "backspace" }); e.preventDefault(); haptic(14); }
+    else if (e.key === "Escape") { send({ t: "k", key: "esc" }); e.preventDefault(); haptic(14); }
+  });
+
+  // ============================================================ 麦克风
+  var micState = { on: false, dataTimer: null, poll: null };
+
+  function micStart() {
+    if (!window.PMBridge || !PMBridge.micStart) {
+      document.getElementById("mic-info").textContent = "这个页面没有原生麦克风桥（用 App 打开）";
+      return;
+    }
+    var r = {};
+    try { r = JSON.parse(PMBridge.micStart() || "{}"); } catch (e) { r = {}; }
+    if (!r.ok) {
+      document.getElementById("mic-info").textContent = "打不开麦克风：" + (r.err || "未知原因");
+      return;
+    }
+    send({ t: "audio", k: "mic", on: true });
+    micState.on = true;
+    document.getElementById("btn-mic").textContent = "停止";
+    document.getElementById("btn-mic").classList.add("on");
+    if (!micState.dataTimer) micState.dataTimer = setInterval(micPump, 60);
+    if (!micState.poll) micState.poll = setInterval(micInfo, 200);
+  }
+  function micStop() {
+    micState.on = false;
+    clearInterval(micState.dataTimer);
+    clearInterval(micState.poll);
+    micState.dataTimer = null;
+    micState.poll = null;
+    try { PMBridge.micStop(); } catch (e) {}
+    send({ t: "audio", k: "mic", on: false });
+    document.getElementById("btn-mic").textContent = "开始";
+    document.getElementById("btn-mic").classList.remove("on");
+    document.getElementById("mic-lvl").style.width = "0%";
+    document.getElementById("mic-info").textContent = "已停止";
+  }
+  function micPump() {
+    if (!micState.on) return;
+    var b64 = "";
+    try { b64 = PMBridge.micRead(); } catch (e) { return; }
+    if (b64) send({ t: "amic", d: b64 });
+  }
+  function micInfo() {
+    var info = {};
+    try { info = JSON.parse(PMBridge.micInfo() || "{}"); } catch (e) { return; }
+    document.getElementById("mic-lvl").style.width =
+      Math.min(100, Math.round((info.level || 0) * 300)) + "%";
+    if (!info.on && micState.on) {
+      document.getElementById("mic-info").textContent = "麦克风停了：" + (info.err || "");
+    } else if (info.on) {
+      document.getElementById("mic-info").textContent = "正在送到电脑… 电平 " +
+        Math.round((info.level || 0) * 100) + "%";
+    }
+  }
+  document.getElementById("btn-mic").addEventListener("click", function (e) {
+    e.stopPropagation();
+    haptic(18);
+    if (micState.on) micStop(); else micStart();
+  });
+
+  // ============================================================ 听筒
+  var spkOn = false;
+  var spkEar = false;
+  var spkStatTimer = null;
+
+  function spkStart() {
+    if (!window.PMBridge || !PMBridge.playStart) {
+      document.getElementById("spk-info").textContent = "这个页面没有原生播放桥（用 App 打开）";
+      return;
+    }
+    var r = {};
+    try { r = JSON.parse(PMBridge.playStart(!!spkEar) || "{}"); } catch (e) { r = {}; }
+    if (!r.ok) {
+      document.getElementById("spk-info").textContent = "打不开播放：" + (r.err || "未知原因");
+      return;
+    }
+    if (micState.on) micStop();
+    send({ t: "audio", k: "spk", on: true });
+    spkOn = true;
+    document.getElementById("btn-spk").textContent = "停止";
+    document.getElementById("btn-spk").classList.add("on");
+    if (!spkStatTimer) spkStatTimer = setInterval(spkInfo, 300);
+  }
+  function spkStop() {
+    spkOn = false;
+    clearInterval(spkStatTimer);
+    spkStatTimer = null;
+    try { PMBridge.playStop(); } catch (e) {}
+    send({ t: "audio", k: "spk", on: false });
+    document.getElementById("btn-spk").textContent = "开始";
+    document.getElementById("btn-spk").classList.remove("on");
+    document.getElementById("spk-info").textContent = "已停止";
+  }
+  function spkInfo() {
+    var info = {};
+    try { info = JSON.parse(PMBridge.playInfo() || "{}"); } catch (e) { return; }
+    document.getElementById("spk-info").textContent =
+      "已播放 " + Math.round((info.played || 0) / 32000) + " 秒 · " +
+      (info.earpiece ? "听筒" : "外放") + (info.err ? (" · " + info.err) : "");
+  }
+  document.getElementById("btn-spk").addEventListener("click", function (e) {
+    e.stopPropagation();
+    haptic(18);
+    if (spkOn) spkStop(); else spkStart();
+  });
+  document.getElementById("spk-ear").addEventListener("click", function (e) {
+    e.stopPropagation();
+    haptic(14);
+    spkEar = true;
+    this.classList.add("on");
+    document.getElementById("spk-loud").classList.remove("on");
+    var wasOn = spkOn;
+    spkStop();
+    if (wasOn) setTimeout(spkStart, 120);
+  });
+  document.getElementById("spk-loud").addEventListener("click", function (e) {
+    e.stopPropagation();
+    haptic(14);
+    spkEar = false;
+    this.classList.add("on");
+    document.getElementById("spk-ear").classList.remove("on");
+    var wasOn = spkOn;
+    spkStop();
+    if (wasOn) setTimeout(spkStart, 120);
+  });
+  document.getElementById("s-spkvol").addEventListener("input", function (e) {
+    document.getElementById("v-spkvol").textContent = e.target.value;
+    try { PMBridge.playVolume(parseInt(e.target.value, 10) / 100); } catch (err) {}
+  });
+
+  // ============================================================ 游戏手柄（真 Xbox 手柄）
+  var gp = {
+    rumble: 1,            // 手机震动强度系数
+    padOn: false,         // 服务器上虚拟手柄是否已创建
+    driver: false,        // 是否有 ViGEmBus
+    buttons: {},          // 当前按下的按钮
+    lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0,
+    sendTimer: null, dirty: false, lastTx: 0,
+    stick: { id: null }, rstick: { id: null },
+    rumbleAt: 0
+  };
+  var GP_RUMBLE_STEPS = [["关", 0], ["轻", 0.45], ["中", 0.7], ["强", 1]];
+
+  function gpPadState(want) {
+    send({ t: "pad", on: !!want });
+  }
+  function gpHint(text) {
+    var el = document.getElementById("gp-hint");
+    if (el) el.textContent = text;
+  }
+
+  /** 把当前按钮/摇杆状态推给主机（最多 60Hz） */
+  function gpFlush() {
+    if (!gp.padOn) return;
+    var now = Date.now();
+    if (now - gp.lastTx < 16) { gp.dirty = true; return; }
+    gp.lastTx = now;
+    gp.dirty = false;
+    send({
+      t: "padin",
+      b: gp.buttons,
+      lx: Math.round(gp.lx * 100) / 100, ly: Math.round(gp.ly * 100) / 100,
+      rx: Math.round(gp.rx * 100) / 100, ry: Math.round(gp.ry * 100) / 100,
+      lt: Math.round(gp.lt * 100) / 100, rt: Math.round(gp.rt * 100) / 100
+    });
+  }
+  function gpTick() {
+    if (gp.dirty) gpFlush();
+  }
+  function gpReleaseAll() {
+    gp.buttons = {};
+    gp.lx = gp.ly = gp.rx = gp.ry = 0;
+    gp.lt = gp.rt = 0;
+    if (gp.padOn) gpFlush();
+  }
+
+  function gpSetButton(name, on) {
+    if (!!gp.buttons[name] === !!on) return;
+    gp.buttons[name] = !!on;
+    gp.dirty = true;
+    gpFlush();
+  }
+
+  // ---- 按钮 ----
+  function bindPadButton(el, name) {
+    el.addEventListener("touchstart", function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      el.classList.add("down");
+      gpRumblePulse(26);
+      gpSetButton(name, true);
+    }, { passive: false });
+    function up(ev) {
+      if (ev) ev.preventDefault();
+      el.classList.remove("down");
+      gpSetButton(name, false);
+    }
+    el.addEventListener("touchend", up, { passive: false });
+    el.addEventListener("touchcancel", up);
+  }
+  // ---- 扳机（LT/RT 是 0~1 的轴） ----
+  function bindTrigger(el, name) {
+    el.addEventListener("touchstart", function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      el.classList.add("down");
+      gpRumblePulse(22);
+      gp[name] = 1.0;
+      gpFlush();
+    }, { passive: false });
+    function up(ev) {
+      if (ev) ev.preventDefault();
+      el.classList.remove("down");
+      gp[name] = 0.0;
+      gpFlush();
+    }
+    el.addEventListener("touchend", up, { passive: false });
+    el.addEventListener("touchcancel", up);
+  }
+
+  // ---- 左摇杆 ----
+  var gpStickEl = document.getElementById("gp-stick");
+  var gpKnobEl = document.getElementById("gp-knob");
+  function gpStickMove(cx, cy) {
+    var dx = (cx - gp.stick.cx) / gp.stick.rad;
+    var dy = (cy - gp.stick.cy) / gp.stick.rad;
+    var len = Math.sqrt(dx * dx + dy * dy);
+    if (len > 1) { dx /= len; dy /= len; }
+    gp.lx = dx; gp.ly = -dy;              // 屏幕往上 = 摇杆往前
+    gpKnobEl.style.transform = "translate(" + Math.round(dx * gp.stick.rad * 0.55) + "px,"
+      + Math.round(dy * gp.stick.rad * 0.55) + "px)";
+    gpFlush();
+  }
+  gpStickEl.addEventListener("touchstart", function (ev) {
+    ev.preventDefault();
+    hideHudSoon();
+    var t = ev.touches[0];
+    var r = gpStickEl.getBoundingClientRect();
+    gp.stick.id = t.identifier;
+    gp.stick.cx = r.left + r.width / 2;
+    gp.stick.cy = r.top + r.height / 2;
+    gp.stick.rad = Math.min(r.width, r.height) * 0.42;
+    gpStickMove(t.clientX, t.clientY);
+  }, { passive: false });
+  gpStickEl.addEventListener("touchmove", function (ev) {
+    ev.preventDefault();
+    if (gp.stick.id === null) return;
+    var t = ev.touches[0];
+    if (t) gpStickMove(t.clientX, t.clientY);
+  }, { passive: false });
+  function gpStickEnd(ev) {
+    if (ev) ev.preventDefault();
+    gp.stick.id = null;
+    gp.lx = gp.ly = 0;
+    gpKnobEl.style.transform = "translate(0px, 0px)";
+    gpFlush();
+  }
+  gpStickEl.addEventListener("touchend", gpStickEnd, { passive: false });
+  gpStickEl.addEventListener("touchcancel", gpStickEnd);
+
+  // ---- 右摇杆（右下那个大圆） ----
+  var gpRightEl = document.getElementById("gp-rstick");
+  var gpRKnob = document.getElementById("gp-rknob");
+  gpRightEl.addEventListener("touchstart", function (ev) {
+    ev.preventDefault();
+    var t = ev.touches[0];
+    var r = gpRightEl.getBoundingClientRect();
+    gp.rstick.id = t.identifier;
+    gp.rstick.cx = r.left + r.width / 2;
+    gp.rstick.cy = r.top + r.height / 2;
+  }, { passive: false });
+  gpRightEl.addEventListener("touchmove", function (ev) {
+    if (gp.rstick.id === null) return;
+    ev.preventDefault();
+    var t = ev.touches[0];
+    if (!t) return;
+    var dx = Math.max(-1, Math.min(1, (t.clientX - gp.rstick.cx) / 45));
+    var dy = Math.max(-1, Math.min(1, (t.clientY - gp.rstick.cy) / 45));
+    gp.rx = dx; gp.ry = -dy;
+    if (gpRKnob) {
+      gpRKnob.style.transform = "translate(" + Math.round(dx * 34) + "px,"
+        + Math.round(dy * 34) + "px)";
+    }
+    gpFlush();
+  }, { passive: false });
+  function gpRstickEnd(ev) {
+    if (ev) ev.preventDefault();
+    gp.rstick.id = null;
+    gp.rx = gp.ry = 0;
+    if (gpRKnob) gpRKnob.style.transform = "translate(0px, 0px)";
+    gpFlush();
+  }
+  gpRightEl.addEventListener("touchend", gpRstickEnd, { passive: false });
+  gpRightEl.addEventListener("touchcancel", gpRstickEnd);
+
+  // 绑定所有按钮
+  (function () {
+    var acts = document.querySelectorAll("#mp-gamepad [data-pad]");
+    for (var i = 0; i < acts.length; i++) {
+      bindPadButton(acts[i], acts[i].getAttribute("data-pad"));
+    }
+    var trigs = document.querySelectorAll("#mp-gamepad [data-trigger]");
+    for (var j = 0; j < trigs.length; j++) {
+      bindTrigger(trigs[j], trigs[j].getAttribute("data-trigger"));
+    }
+  })();
+
+  // ---- 手机震动：按键自己震 + 游戏震动回传 ----
+  function gpRumblePulse(ms) {
+    haptic(Math.max(6, Math.round(ms * gp.rumble)));
+  }
+  function onRumble(large, small) {
+    if (gp.rumble <= 0) return;
+    var amp = Math.max(large || 0, small || 0);
+    if (amp < 0.02) return;
+    var now = Date.now();
+    if (now - gp.rumbleAt < 70) return;     // 避免把马达打爆
+    gp.rumbleAt = now;
+    var ms = 40 + Math.round(amp * 120);     // 越强越久
+    try {
+      if (window.PMBridge && PMBridge.buzzAmp) {
+        PMBridge.buzzAmp(ms, Math.round(60 + amp * 195));
+      } else {
+        haptic(Math.round(ms * gp.rumble));
+      }
+    } catch (e) {
+      haptic(Math.round(ms * gp.rumble));
+    }
+  }
+
+  // 震动强度切换
+  var rumbleEl = document.getElementById("gp-rumble");
+  var rumbleIdx = 3;
+  rumbleEl.addEventListener("click", function (e) {
+    e.stopPropagation();
+    rumbleIdx = (rumbleIdx + 1) % GP_RUMBLE_STEPS.length;
+    gp.rumble = GP_RUMBLE_STEPS[rumbleIdx][1];
+    document.getElementById("gp-rumble-v").textContent = GP_RUMBLE_STEPS[rumbleIdx][0];
+    gpRumblePulse(30);
+  });
+
+  // 进入/离开手柄模式
+  function gamepadEnter() {
+    gpReleaseAll();
+    gpPadState(true);
+    gpHint("正在创建虚拟 Xbox 手柄…");
+  }
+  function gamepadLeave() {
+    gpReleaseAll();
+    gpPadState(false);
+    gp.padOn = false;
+  }
+  window.addEventListener("pagehide", function () { try { gpPadState(false); } catch (e) {} });
+
+  // ============================================================ 传感器
+  var senTimer = null;
+  var autoBright = false;
+  function sensorPoll(on) {
+    if (on) {
+      try { PMBridge.sensorOn(); } catch (e) {}
+      if (!senTimer) senTimer = setInterval(senTick, 200);
+    } else {
+      clearInterval(senTimer);
+      senTimer = null;
+    }
+  }
+  function senTick() {
+    var s = {};
+    try { s = JSON.parse(PMBridge.sensorJson() || "{}"); } catch (e) { return; }
+    document.getElementById("sen-info").textContent =
+      "陀螺: " + (s.gx || 0) + ", " + (s.gy || 0) + ", " + (s.gz || 0) + " °/s\n" +
+      "加速度: " + (s.ax || 0) + ", " + (s.ay || 0) + ", " + (s.az || 0) + " m/s²\n" +
+      "朝向: yaw " + (s.yaw || 0) + "° / pitch " + (s.pitch || 0) + "° / roll " + (s.roll || 0) + "°\n" +
+      "光线: " + (s.light >= 0 ? s.light + " lx" : "无") +
+      "  距离: " + (s.prox >= 0 ? s.prox : "无") + "\n" +
+      "磁场: " + (s.mx || 0) + ", " + (s.my || 0) + ", " + (s.mz || 0) + " µT" +
+      (s.rotvec ? "\n数据源: 融合传感器(ROTATION_VECTOR)" : "\n数据源: 加速度+磁力计");
+    if (autoBright) {
+      var lx = s.light >= 0 ? s.light : 200;
+      var op = Math.max(0, Math.min(0.72, 0.62 - Math.log(Math.max(lx, 1)) / 12));
+      document.getElementById("dimmer").style.opacity = op.toFixed(2);
+      document.getElementById("sen-note").textContent = "自动调暗：" + Math.round(op * 100) + "% 遮罩";
+    }
+  }
+  document.getElementById("btn-autobright").addEventListener("click", function (e) {
+    e.stopPropagation();
+    haptic(16);
+    autoBright = !autoBright;
+    this.classList.toggle("on", autoBright);
+    document.getElementById("dimmer").style.opacity = autoBright ? "0.2" : "0";
+    document.getElementById("sen-note").textContent = autoBright ? "自动调暗已开" : "自动调暗已关";
+  });
+
+  // 主机端推来的音频 / 状态
+  function onAudioChunk(msg) {
+    if (spkOn && window.PMBridge && PMBridge.play) {
+      try { PMBridge.play(msg.d || ""); } catch (e) {}
+    }
+  }
+
+  // 调试/自检用
+  window.__PM = {
+    get mode() { return MODE; },
+    setMode: setMode,
+    send: send,
+    state: state,
+    tp: tp,
+    air: air,
+    leftClick: function () { send({ t: "mbtn", b: "left", a: "click" }); },
+    hwButton: function (btn, act) {
+      if (act === "down") {
+        send({ t: "mbtn", b: btn, a: "down" });
+        haptic(18);
+      } else {
+        send({ t: "mbtn", b: btn, a: "up" });
+      }
+      return true;
+    },
+    gp: function () {
+      return { rumble: gp.rumble, padOn: gp.padOn, driver: gp.driver,
+               buttons: gp.buttons, lx: gp.lx, ly: gp.ly, lt: gp.lt, rt: gp.rt };
+    },
+    rumble: function (l, r) { onRumble(l, r); },
+    mic: function () { return { on: micState.on }; },
+    spk: function () { return { on: spkOn, ear: spkEar }; },
+    sensor: function () {
+      try { return PMBridge && PMBridge.sensorJson ? PMBridge.sensorJson() : null; } catch (e) { return null; }
+    },
+    device: function () {
+      try { return PMBridge && PMBridge.deviceInfo ? PMBridge.deviceInfo() : null; } catch (e) { return null; }
+    },
+    ui: function () {
+      return {
+        dock: dockEl.className, fab: fabEl.className,
+        panels: document.querySelectorAll(".mp.on").length,
+        overflow: (function () {
+          var bad = [];
+          var cards = document.querySelectorAll(".mp.on .card, .mp.on .kbwrap");
+          for (var i = 0; i < cards.length; i++) {
+            var r = cards[i].getBoundingClientRect();
+            if (r.top < -2 || r.bottom > window.innerHeight + 2 || r.left < -2 || r.right > window.innerWidth + 2) {
+              bad.push(cards[i].id || cards[i].className);
+            }
+          }
+          return bad;
+        })()
+      };
+    }
+  };
+
+  window.addEventListener("pagehide", function () { try { gpReleaseAll(); } catch (e) {} });
+
+  setMode("viewer");
+  showDock(false);
+
+  // ------------------------------------------------------------------ start
+  resize();
+  connect();
+  hideHudSoon();
+  // 在「手机副屏」App 里打开时（?app=1）不需要手动点全屏，直接开始
+  if (location.search.indexOf("app=1") >= 0) {
+    overlay.classList.add("hidden");
+    requestWakeLock();
+  }
+  if (state.dpr > 1.5) { /* 高分屏保持原样 */ }
+})();
+</script>
+</body>
+</html>

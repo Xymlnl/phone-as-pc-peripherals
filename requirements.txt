@@ -1,0 +1,6 @@
+windows-capture
+Pillow
+numpy
+soundcard
+vgamepad
+websocket-client
