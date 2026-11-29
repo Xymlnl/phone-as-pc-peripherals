@@ -13,10 +13,33 @@
 
 ## 0. 环境要求
 
-- Windows 10/11（抓屏用 Windows Graphics Capture，要 Win10 1903+）
-- Python 3.10+（推荐 3.12）
-- 一台安卓手机（任何能装 APK 的安卓手机都行）
-- （可选）扩展屏模式需要本机已安装 **Parsec 虚拟显示器驱动**；不装就用镜像模式，功能完整
+| 项目 | 推荐 | 最低 |
+| --- | --- | --- |
+| 系统 | Windows 10 / 11 64 位 | **Windows 7 SP1**（能跑，见下面的「老系统说明」） |
+| Python | 3.12 | **3.10**（Win10/11）；**3.8.10**（Windows 7） |
+| 手机 | 装了 `PhoneMonitor.apk` 的安卓手机 | **Android 7.0** |
+| 扩展屏 | 本机装了 Parsec 虚拟显示器驱动 | 不装就用镜像模式，功能完整 |
+| 手柄 | ViGEmBus 驱动（包里有） | 不装不影响其它功能 |
+
+### 老系统说明（Windows 7 / 8 / 8.1）
+
+1. **抓屏会自动换后端**：老系统没有 Windows Graphics Capture（WGC），程序检测不到就
+   自动退回 **GDI BitBlt**，画质一样，帧率低一些。不用手动设，想知道当前用的哪个看
+   `/api/status` 的 `capture_backend` 字段（`wgc` / `gdi`）。
+2. **只能镜像主屏，不能扩展屏**：虚拟显示器驱动（Parsec VDD）要求 Win10 1903+。
+3. **Python 只能装 3.8.10**：Python 3.9 起就不再支持 Windows 7。`一键安装.cmd` 已经
+   允许 3.8，并且会自动给 Python 3.8 装兼容版本的基础库（见 `requirements.txt` 里的
+   `python_version` 分支）。
+4. **建议参数**：`--fps 20 --quality 50`（老机器 CPU 抓屏更吃资源）。
+5. 手柄 / 声音要用各自驱动，装不上也不影响投屏和键鼠操作。
+
+### 手动指定抓屏后端
+
+```bat
+.venv\Scripts\python.exe server.py --capture auto   :: 默认：能用 WGC 就用
+.venv\Scripts\python.exe server.py --capture gdi    :: 强制 GDI（老系统/排查问题）
+.venv\Scripts\python.exe server.py --capture wgc    :: 强制 WGC（不可用会直接报错）
+```
 
 ---
 
@@ -142,3 +165,22 @@ driver/ViGEmBusSetup_x64.msi     ← 双击 → 允许 → 下一步到底 → �
 | 电量/摄像头常亮 | App 用了麦克风/传感器，退出对应模式即可 |
 | 鼠标手感变了 | 指针模式会临时关掉「提高指针精确度」，切回投屏会自动还原（崩了也会在下次启动还原） |
 | 弹出「获取打开此 ms-gamebar 链接的应用」 | 系统想打开 Xbox Game Bar 协议但没装 Game Bar。跑一次 `scripts\fix-ms-gamebar.cmd`（只改当前用户注册表，不需要管理员），之后就不弹了；撤销用 `scripts\undo-ms-gamebar.cmd` |
+
+---
+
+## 附录：iPhone / iPad
+
+iOS 上没有 App Store 版（做 iOS App 必须有 macOS + Xcode 签名）。现在能用的办法是
+**加到主屏幕**：
+
+1. 电脑端跑起来，手机和电脑连同一个 Wi-Fi
+2. Safari 打开 `http://电脑IP:8787`
+3. 点底部分享按钮 → **添加到主屏幕** → 添加
+4. 桌面会多一个「手机副屏」图标，点开是全屏、没有地址栏的界面
+
+能用：投屏、指针/触控板、键盘、Xbox 手柄面板、画质帧率调节。
+
+用不了（要读原生硬件）：空鼠、传感器面板、麦克风、听筒/扬声器、震动、横竖屏锁定、相册传图。
+
+想要真·原生 iOS App：仓库 `ios/` 目录里放好了 Xcode 工程骨架和原生桥代码，
+有 Mac 的话按 `ios/README.md` 几步就能编出来。

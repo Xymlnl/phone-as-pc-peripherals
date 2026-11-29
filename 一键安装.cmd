@@ -34,7 +34,9 @@ if not defined PY (
 if not defined PY (
   echo [x] 没找到 Python。
   echo.
-  echo     请先安装 Python 3.10 或更新版本：
+  echo     请先安装 Python：
+  echo       Windows 10 / 11：装 3.12 或更新版本
+  echo       Windows 7 / 8 / 8.1：最高只能装 Python 3.8.10（3.9 以后不支持老系统）
   echo       https://www.python.org/downloads/
   echo     安装第一页最下面那个 "Add python.exe to PATH" 一定要勾上。
   echo.
@@ -47,13 +49,36 @@ if not defined PY (
 echo [1/3] Python 环境
 "%PY%" -V
 echo       位置: %PY%
-"%PY%" -c "import sys;sys.exit(0 if sys.version_info>=(3,10) else 1)" >nul 2>nul
+"%PY%" -c "import sys;sys.exit(0 if sys.version_info>=(3,8) else 1)" >nul 2>nul
 if errorlevel 1 (
   echo.
-  echo [x] 这个 Python 版本太老，需要 3.10 或更新版本。
+  echo [x] 这个 Python 版本太老，最低要 3.8。
   echo.
   pause
   exit /b 1
+)
+"%PY%" -c "import sys;sys.exit(0 if sys.version_info>=(3,10) else 1)" >nul 2>nul
+if errorlevel 1 (
+  echo       [!] Python 3.8/3.9 只在老系统上才需要；能用 3.10+ 就用 3.10+。
+)
+
+rem ---------- 系统版本（Windows 7 没有 Windows Graphics Capture，走 GDI 抓屏）----------
+set "WINREL="
+for /f "delims=" %%i in ('"%PY%" -c "import platform;print(platform.release())" 2^>nul') do set "WINREL=%%i"
+if "!WINREL!"=="7" (
+  echo.
+  echo       [i] 检测到 Windows 7：
+  echo           - 抓屏会自动改用 GDI（没有 Windows Graphics Capture），能正常用
+  echo           - 只能镜像主屏，不能做扩展屏（虚拟显示器要 Win10 以上）
+  echo           - 帧率建议 20 左右，画质 50 左右
+)
+if "!WINREL!"=="8" (
+  echo.
+  echo       [i] 检测到 Windows 8：抓屏用 GDI，只能镜像，不能扩展屏。
+)
+if "!WINREL!"=="8.1" (
+  echo.
+  echo       [i] 检测到 Windows 8.1：抓屏用 GDI，只能镜像，不能扩展屏。
 )
 echo.
 
@@ -89,18 +114,32 @@ if errorlevel 1 (
 
 echo.
 echo 正在自检 ...
-".venv\Scripts\python.exe" -c "import numpy, PIL, soundcard, vgamepad, windows_capture, websocket"
+".venv\Scripts\python.exe" -c "import numpy, PIL, soundcard, websocket"
 if errorlevel 1 (
   echo [x] 自检没通过，请把上面的报错发给作者。
   pause
   exit /b 1
 )
-echo       依赖全部就绪
+echo       基础依赖就绪
+
+".venv\Scripts\python.exe" -c "import windows_capture" >nul 2>nul
+if errorlevel 1 (
+  echo       WGC 抓屏不可用，将自动改用 GDI 抓屏（Windows 7/8/8.1 上正常）
+) else (
+  echo       WGC 抓屏可用
+)
+
+".venv\Scripts\python.exe" -c "import vgamepad" >nul 2>nul
+if errorlevel 1 (
+  echo       [!] 没有 vgamepad，手柄功能不可用（其它功能不受影响）
+) else (
+  echo       手柄模块就绪
+)
 
 if exist "tools\platform-tools\adb.exe" (
-  echo      adb 已内置
+  echo       adb 已内置
 ) else (
-  echo      [!] 没找到 tools\platform-tools\adb.exe，USB 连接会不可用
+  echo       [!] 没找到 tools\platform-tools\adb.exe，USB 连接会不可用
 )
 
 echo.

@@ -1,6 +1,25 @@
-windows-capture
-Pillow
-numpy
-soundcard
-vgamepad
+# 手机当电脑外设 · 主机端依赖
+#
+# Windows 10 1903+ / 11：全套功能（WGC 抓屏 + 扩展屏 + 手柄 + 声音）
+# Windows 7 SP1 / 8 / 8.1：能跑，但抓屏走 GDI、只能镜像主屏、手柄和声音视驱动而定
+#
+# 说明：Python 3.9 起才支持 Windows 10 的 Graphics Capture，也才不再支持 Win7，
+#       所以下面按 Python 版本分支；Windows 7 最高只能装 Python 3.8.10。
+
+# 抓屏（Windows Graphics Capture）。装不了也没关系，程序会自动退回 GDI 抓屏。
+windows-capture; python_version >= "3.9"
+
+# 基础库：Python 3.8 上只能装这些老版本
+numpy; python_version >= "3.9"
+numpy<1.25; python_version < "3.9"
+Pillow; python_version >= "3.9"
+Pillow<11; python_version < "3.9"
+
+# 声音（WASAPI 回环采集）
+soundcard; python_version >= "3.9"
+soundcard<0.5; python_version < "3.9"
+
+# 虚拟手柄（需要 ViGEmBus 驱动；老系统上装不上就跳过，其它功能不受影响）
+vgamepad; python_version >= "3.9"
+
 websocket-client

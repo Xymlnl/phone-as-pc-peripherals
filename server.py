@@ -47,8 +47,21 @@ import usb as usbmod  # noqa: E402
 import vdd  # noqa: E402
 import audio as audiomod  # noqa: E402
 import gamepad as padmod  # noqa: E402
-from wgc import WgcCapture  # noqa: E402
 import wsproto  # noqa: E402
+
+# 抓屏后端：默认优先 Windows Graphics Capture（Win10 1903+），
+# 老系统（Win7/8/8.1）没有 WGC，自动换成 GDI。
+from capture import GdiCapture  # noqa: E402
+
+try:
+    from wgc import WgcCapture  # noqa: E402
+    WGC_IMPORT_ERROR = None
+except Exception as _wgc_exc:  # pragma: no cover - 老系统或没装 windows-capture
+    WgcCapture = None
+    WGC_IMPORT_ERROR = _wgc_exc
+
+# auto / wgc / gdi
+CAPTURE_BACKEND = os.environ.get("PHONE_MONITOR_CAPTURE", "auto").strip().lower()
 
 try:
     from PIL import Image
@@ -144,6 +157,7 @@ class FrameHub(threading.Thread):
         self.frame_size = (0, 0)
         self.clients = 0
         self.capture = None
+        self.backend = None
         self.encode_ms = 0.0
         self.frames_pushed = 0
         self.last_error = None
@@ -161,12 +175,33 @@ class FrameHub(threading.Thread):
             return True
         return False
 
+    def _make_capture(self):
+        """按配置/环境挑抓屏后端，并返回 (capture, 名字)。"""
+        backend = CAPTURE_BACKEND
+        if backend not in ("auto", "wgc", "gdi"):
+            backend = "auto"
+        if backend in ("auto", "wgc"):
+            if WgcCapture is not None:
+                try:
+                    cap = WgcCapture(self.controller.capture_index,
+                                     cursor_capture=True).start()
+                    return cap, "wgc"
+                except Exception as exc:
+                    if backend == "wgc":
+                        raise
+                    log("WGC 抓屏不可用，改用 GDI 抓屏:", exc)
+            else:
+                log("没装 windows-capture（或是老系统），改用 GDI 抓屏:",
+                    WGC_IMPORT_ERROR)
+        cap = GdiCapture(self.controller.capture_index, cursor_capture=True).start()
+        return cap, "gdi"
+
     def run(self):
         backoff = 1.0
         while not self.stop_flag.is_set():
             # 采集失败要一直重试（拔掉显示器、驱动重启、WGC 会话断掉都能自愈）
             try:
-                self.capture = WgcCapture(self.controller.capture_index, cursor_capture=True).start()
+                self.capture, self.backend = self._make_capture()
                 self.capture.copy_policy = self._should_copy
                 self.last_error = None
                 backoff = 1.0
@@ -346,7 +381,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
         ext = os.path.splitext(full)[1].lower()
         types = {".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8",
                  ".css": "text/css; charset=utf-8", ".png": "image/png", ".ico": "image/x-icon",
-                 ".svg": "image/svg+xml", ".json": "application/json"}
+                 ".svg": "image/svg+xml", ".json": "application/json; charset=utf-8",
+                 ".webmanifest": "application/manifest+json; charset=utf-8"}
         self._send_file(full, types.get(ext, "application/octet-stream"))
 
     # -- routes ------------------------------------------------------------
@@ -795,6 +831,7 @@ class App:
             "device": mon["device"],
             "rect": mon["rect"],
             "capture_index": self.controller.capture_index,
+        "capture_backend": self.hub.backend,
             "encode_ms": round(self.hub.encode_ms, 2),
             "fps_target": self.hub.fps,
             "quality": self.hub.quality,
@@ -873,10 +910,17 @@ def main(argv=None):
     parser.add_argument("--quality", type=int, default=60)
     parser.add_argument("--scale", type=float, default=1.0)
     parser.add_argument("--fps", type=int, default=30)
+    parser.add_argument("--capture", default="auto", choices=["auto", "wgc", "gdi"],
+                        help="抓屏后端：auto 自动（Win10+ 用 WGC，老系统退回 GDI）/ wgc / gdi")
     parser.add_argument("--no-usb", action="store_true", help="不自动通过 USB 连接手机")
     parser.add_argument("--no-open", action="store_true", help="自动连接时不打开手机浏览器")
     parser.add_argument("--position", default="right", choices=["right", "left"])
     args = parser.parse_args(argv)
+
+    global CAPTURE_BACKEND
+    if args.capture:
+        CAPTURE_BACKEND = args.capture
+    log("抓屏后端:", CAPTURE_BACKEND if CAPTURE_BACKEND != "auto" else "自动（优先 WGC）")
 
     host_name = socket.gethostname()
     controller = DisplayController(args.mode, args.position)

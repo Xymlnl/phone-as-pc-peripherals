@@ -1,0 +1,34 @@
+# XcodeGen 配置：装了 xcodegen 的话，在本目录执行 `xcodegen generate`
+# 就会生成 PhoneMonitor.xcodeproj，用 Xcode 打开即可。
+#
+# 没装也别担心：Xcode 里新建一个 App 工程，把 PhoneMonitor/ 里的
+# AppDelegate.swift 和 WebViewController.swift 拖进去、Info.plist 指到这个文件，
+# 一样能编。
+
+name: PhoneMonitor
+options:
+  bundleIdPrefix: cn.dsh
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+
+targets:
+  PhoneMonitor:
+    type: application
+    platform: iOS
+    sources:
+      - path: PhoneMonitor
+        excludes:
+          - Info.plist
+    info:
+      path: PhoneMonitor/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cn.dsh.phonemonitor
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_FILE: PhoneMonitor/Info.plist
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_STYLE: Automatic
+        # 用自己的 Apple ID 改下面这行
+        DEVELOPMENT_TEAM: ""
+        ENABLE_BITCODE: NO

@@ -203,9 +203,21 @@
           <h3>Windows</h3>
           <span class="badge ok">支持</span>
         </div>
-        <p class="meta">Windows 10 / 11（64 位）<br>免安装包，已内置 adb 与手柄驱动</p>
+        <p class="meta">Windows 10 / 11（64 位）<b>推荐</b><br>Windows 7 SP1 / 8 / 8.1 也能跑<br>免安装包，已内置 adb 与手柄驱动</p>
         <a class="btn" id="dl-win" href="https://github.com/Xymlnl/phone-as-pc-peripherals/releases/latest/download/PhoneMonitor-Windows.zip">⬇ 下载 Windows 版</a>
         <p class="note">解压后双击 <code>一键安装.cmd</code>，再双击 <code>启动手机副屏.cmd</code> 即可。</p>
+        <details>
+          <summary>老系统（Windows 7 / 8 / 8.1）能用吗？</summary>
+          <div class="body">
+            <b>能用</b>，但有三点跟 Win10/11 不一样：
+            <ul>
+              <li>抓屏用 <b>GDI</b>（老系统没有 Windows Graphics Capture），程序会自动切换，不用手动设</li>
+              <li><b>只能镜像主屏</b>，扩展屏用不了 —— 虚拟显示器要 Win10 1903 以上</li>
+              <li>Python 最高只能装 <b>3.8.10</b>（3.9 以后就放弃 Win7 了）；建议帧率 20、画质 50</li>
+            </ul>
+            手柄和声音取决于老系统上的驱动，装不上也不影响投屏和操作。
+          </div>
+        </details>
         <details>
           <summary>包里有什么？</summary>
           <div class="body">
@@ -267,9 +279,9 @@
         <div class="top">
           <span class="ico">🍏</span>
           <h3>iOS</h3>
-          <span class="badge lim">网页版可用</span>
+          <span class="badge lim">加到主屏幕可用</span>
         </div>
-        <p class="meta">没有 iOS App，但<b>不用装东西</b>：<br>用 Safari 直接打开电脑上的地址即可。</p>
+        <p class="meta">没有 App Store 版本，但<b>不用装东西</b>：<br>Safari 打开电脑地址，再「添加到主屏幕」<br>就是一个全屏、没有地址栏的 App 界面。</p>
         <a class="btn ghost" href="#ios-how">查看怎么用 →</a>
         <details open id="ios-how">
           <summary>iPhone / iPad 怎么连？</summary>
@@ -277,13 +289,17 @@
             1. 电脑先跑起来（Windows 版，见上一步）<br>
             2. 手机和电脑连<b>同一个 Wi-Fi</b><br>
             3. Safari 打开 <code>http://电脑IP:8787</code>（IP 看电脑上显示的地址）<br>
+            4. 点底部分享按钮 → <b>添加到主屏幕</b> → 添加<br>
             <div style="margin-top:8px">
-              能用：<b>投屏、指针/触控板、键盘</b>。<br>
-              用不了：传感器、麦克风、听筒、震动、横竖屏锁定 —— 这些要靠原生 App。
+              能用：<b>投屏、指针/触控板、键盘、Xbox 手柄面板、画质帧率调节</b>。<br>
+              用不了：空鼠、传感器面板、麦克风、听筒/扬声器、震动、横竖屏锁定、相册传图
+              —— 这些要读原生硬件，网页拿不到。
             </div>
             <div style="margin-top:8px; color:#9aa8b5">
-              说明：iOS 不允许安装未签名 App，也没法做系统级输入注入，所以原生版不存在。
-              网页版是顺带能用的路子，没为 iOS 专门适配过，遇到问题可以提 Issue。
+              说明：iOS 侧要真做成原生 App，必须有 macOS + Xcode 签名，这台电脑做不出来。
+              我把 Xcode 工程骨架和原生桥代码放在了仓库
+              <a href="https://github.com/Xymlnl/phone-as-pc-peripherals/tree/main/ios" style="color:#29b6f6">ios/ 目录</a>，
+              有 Mac 的话照着 README 几步就能编出来。
             </div>
           </div>
         </details>

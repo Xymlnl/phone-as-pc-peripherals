@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="手机副屏">
+<meta name="application-name" content="手机副屏">
+<meta name="theme-color" content="#12314a">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/icon-192.png">
 <title>手机副屏</title>
 <style>
   :root { color-scheme: dark; }
@@ -317,9 +324,36 @@
   }
   body.gp-mode #dock { bottom: 34px; }
   body.tp-mode #dock { bottom: 34px; }
+
+  /* iOS：加到主屏幕的提示条（只在 iPhone/iPad 的 Safari 里出现） */
+  #ios-hint {
+    position: fixed; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    z-index: 60; display: none; gap: 10px; align-items: center;
+    padding: 11px 13px; border-radius: 14px; font-size: 13px; line-height: 1.45;
+    color: #dff3ff; background: #0f2233f2; border: 1px solid #2b6f9a;
+    box-shadow: 0 8px 28px #0009; backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+  #ios-hint.show { display: flex; }
+  #ios-hint .txt { flex: 1; }
+  #ios-hint .txt b { color: #6fd8ff; }
+  #ios-hint .icon {
+    width: 30px; height: 30px; flex: 0 0 30px; border-radius: 9px;
+    display: grid; place-items: center; font-size: 16px;
+    background: #12314a; border: 1px solid #2b6f9a;
+  }
+  #ios-hint button {
+    flex: 0 0 auto; padding: 6px 11px; font-size: 12.5px; border-radius: 9px;
+    color: #cfe9ff; background: #ffffff14; border: 1px solid #ffffff2e;
+  }
 </style>
 </head>
 <body>
+<div id="ios-hint">
+  <span class="icon">⇪</span>
+  <span class="txt">点下方 <b>分享</b> → <b>添加到主屏幕</b>，就能全屏当 App 用（没有地址栏）</span>
+  <button id="ios-hint-ok">知道了</button>
+</div>
 <canvas id="screen"></canvas>
 
 <div id="hud">
@@ -2183,6 +2217,30 @@
     requestWakeLock();
   }
   if (state.dpr > 1.5) { /* 高分屏保持原样 */ }
+})();
+
+// ---- iOS “添加到主屏幕”提示（不影响安卓）---------------------
+(function () {
+  try {
+    var ua = navigator.userAgent || '';
+    var isIOS = /iPad|iPhone|iPod/.test(ua) ||
+                (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var standalone = (window.navigator.standalone === true) ||
+                     (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    var hideKey = 'iosHintHidden';
+    if (!isIOS || standalone) return;
+    if (localStorage.getItem(hideKey)) return;
+    var box = document.getElementById('ios-hint');
+    var btn = document.getElementById('ios-hint-ok');
+    if (!box) return;
+    setTimeout(function () { box.className = 'show'; }, 1200);
+    if (btn) {
+      btn.onclick = function () {
+        box.className = '';
+        try { localStorage.setItem(hideKey, '1'); } catch (e) {}
+      };
+    }
+  } catch (e) {}
 })();
 </script>
 </body>

@@ -25,6 +25,7 @@
 | 系统 | 能不能用 | 下载 |
 | --- | --- | --- |
 | **Windows 10 / 11（64 位）** | ✅ 支持 | **[⬇ 下载 Windows 版](https://github.com/Xymlnl/phone-as-pc-peripherals/releases/latest/download/PhoneMonitor-Windows.zip)** — 免安装包，约 5.5 MB，内置 adb 和手柄驱动 |
+| **Windows 7 SP1 / 8 / 8.1** | 🟡 能跑 | 同一个包。抓屏自动改用 GDI（老系统没有 Windows Graphics Capture），**只能镜像、不能扩展屏**；Python 最高只能装 3.8.10；建议帧率 20、画质 50 |
 | **macOS** | ❌ 暂不支持 | 主机端依赖 Windows 专有接口（Windows Graphics Capture 抓屏 / Win32 SendInput 输入注入 / WASAPI 声音回环 / ViGEmBus 虚拟手柄），macOS 版等于重写整个主机端，目前没做。 |
 
 ### 📱 手机端
@@ -32,9 +33,37 @@
 | 系统 | 能不能用 | 下载 |
 | --- | --- | --- |
 | **Android 7.0+** | ✅ 支持 | **[⬇ 下载 APK](https://github.com/Xymlnl/phone-as-pc-peripherals/releases/latest/download/PhoneMonitor.apk)** — 约 33 KB，自己签名的包，装的时候要点「仍然安装」 |
-| **iOS / iPadOS** | 🟡 网页版可用 | 不用装东西：Safari 打开 `http://电脑IP:8787` 就能用投屏、指针、键盘（传感器 / 麦克风 / 听筒 / 震动这些要靠原生 App，iOS 上装不了未签名 App，所以没有） |
+| **iOS / iPadOS** | 🟡 加到主屏幕可用 | 不用装东西：Safari 打开 `http://电脑IP:8787` → 分享 → **添加到主屏幕**，就是一个全屏、没有地址栏的 App。能用投屏、指针/触控板、键盘、手柄面板；用不了空鼠、传感器、麦克风、听筒、震动。想做原生 App 见 [`ios/`](ios/README.md) |
 
 > 嫌表格麻烦可以直接看**下载页**：https://xymlnl.github.io/phone-as-pc-peripherals/ （先选电脑/手机，再选系统）
+
+## 系统要求
+
+**电脑端**
+
+| 项目 | 要求 |
+| --- | --- |
+| 系统 | Windows 10 / 11 64 位（推荐）；Windows 7 SP1 / 8 / 8.1 能跑，见下表 |
+| Python | 3.10 以上（Win10/11）；Windows 7 最高只能 3.8.10 |
+| 权限 | 手柄要装 ViGEmBus 驱动（包里有）；扩展屏要装 Parsec 虚拟显示器驱动 |
+
+| 系统 | 抓屏方式 | 镜像主屏 | 扩展屏 | 建议帧率 |
+| --- | --- | --- | --- | --- |
+| Windows 10 1903+ / 11 | Windows Graphics Capture（走显卡合成器） | ✅ | ✅ | 25~30 |
+| Windows 8 / 8.1 / 老 Win10 | 自动退回 GDI BitBlt | ✅ | ❌ | 20 |
+| Windows 7 SP1 | 自动退回 GDI BitBlt | ✅ | ❌ | 20 |
+
+抓屏后端可以手动指定：`python server.py --capture auto|wgc|gdi`（默认 `auto`，
+也可以用环境变量 `PHONE_MONITOR_CAPTURE`）。当前用的是哪个，看 `/api/status` 里的
+`capture_backend` 字段。
+
+**手机端**
+
+| 项目 | 要求 |
+| --- | --- |
+| Android | **7.0（API 24）及以上**，没有上限，新版安卓装同一个 APK。用到的都是 7.0 就有的 API，WebView 建议 Chrome 71+ |
+| iOS / iPadOS | iOS 12 以上，Safari 打开即可，建议「添加到主屏幕」当 App 用 |
+| 浏览器 | 手机端 UI 是网页，改界面不用重装 APK；电脑端服务更新后手机刷新即可 |
 
 ## 功能
 
@@ -69,6 +98,8 @@ gamepad.py       虚拟 Xbox 360 手柄（ViGEmBus + vgamepad），震动回传
 usb.py           adb 封装（无窗口调用、设备轮询）
 wsproto.py       极简 WebSocket 服务端
 client/index.html 手机端 UI（投屏 canvas + 7 个模式面板）
+client/manifest.json + icon-*.png  PWA 清单和图标（iOS「添加到主屏幕」用）
+ios/             iOS 端：Xcode 工程骨架 + 原生桥（没 Mac 编不了，先放着）
 android-build/   自建 APK：MainActivity + 传感器/麦克风/音频播放/震动原生桥 + 一键打包脚本
 ```
 
