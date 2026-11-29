@@ -9,6 +9,7 @@ __pycache__/
 agent.log
 server.log
 pid.txt
+pointer_tuning.json
 
 # ---- 本机工具链（体积大，不发布）----
 tools/
