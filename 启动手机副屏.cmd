@@ -17,7 +17,7 @@ if not exist "%PYW%" set "PYW=%~dp0.venv\Scripts\python.exe"
 
 echo 正在启动守护进程 ...
 start "" "%PYW%" "%~dp0agent.py"
-timeout /t 2 >nul
+timeout /t 2 >nul 2>nul
 
 if exist "%~dp0scripts\watchdog.py" (
   set "WD="

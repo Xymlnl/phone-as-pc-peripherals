@@ -45,7 +45,8 @@ if not defined PY (
 )
 
 echo [1/3] Python 环境
-"%PY%" -c "import sys;print('      版本:',sys.version.split()[0]);print('      位置:',sys.executable)"
+"%PY%" -V
+echo       位置: %PY%
 "%PY%" -c "import sys;sys.exit(0 if sys.version_info>=(3,10) else 1)" >nul 2>nul
 if errorlevel 1 (
   echo.
@@ -88,12 +89,13 @@ if errorlevel 1 (
 
 echo.
 echo 正在自检 ...
-".venv\Scripts\python.exe" -c "import numpy, PIL, soundcard, vgamepad, windows_capture, websocket; print('      依赖全部就绪')"
+".venv\Scripts\python.exe" -c "import numpy, PIL, soundcard, vgamepad, windows_capture, websocket"
 if errorlevel 1 (
   echo [x] 自检没通过，请把上面的报错发给作者。
   pause
   exit /b 1
 )
+echo       依赖全部就绪
 
 if exist "tools\platform-tools\adb.exe" (
   echo      adb 已内置

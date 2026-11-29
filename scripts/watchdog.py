@@ -18,8 +18,20 @@ import time
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 AGENT = os.path.join(HERE, "agent.py")
 LOCK_PORT = 8790
+SELF_LOCK_PORT = 8791
 CHECK_INTERVAL = 30
 CREATE_NO_WINDOW = 0x08000000
+
+
+def take_self_lock():
+    """看门狗自己也占一个端口当单实例锁，防止开两个互相抢着拉进程。"""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        sock.bind(("127.0.0.1", SELF_LOCK_PORT))
+        sock.listen(1)
+        return sock
+    except OSError:
+        return None
 
 
 def pythonw():
@@ -49,6 +61,10 @@ def log(msg: str):
 def main():
     if not os.path.isfile(AGENT):
         return 1
+    lock = take_self_lock()
+    if lock is None:
+        log("已经有一个看门狗在跑，这个直接退出")
+        return 0
     py = pythonw()
     log("看门狗启动，每 %d 秒检查一次" % CHECK_INTERVAL)
     fail_count = 0
