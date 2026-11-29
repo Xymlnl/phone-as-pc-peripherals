@@ -16,6 +16,26 @@
 | 键盘 | 传感器 |
 | ![键盘](docs/keyboard.png) | ![传感器](docs/sensors.png) |
 
+## 下载
+
+先想清楚你要装哪一边，两边是分开下的（也可以都下）：
+
+### 💻 电脑端
+
+| 系统 | 能不能用 | 下载 |
+| --- | --- | --- |
+| **Windows 10 / 11（64 位）** | ✅ 支持 | **[⬇ 下载 Windows 版](https://github.com/Xymlnl/phone-as-pc-peripherals/releases/latest/download/PhoneMonitor-Windows.zip)** — 免安装包，约 5.5 MB，内置 adb 和手柄驱动 |
+| **macOS** | ❌ 暂不支持 | 主机端依赖 Windows 专有接口（Windows Graphics Capture 抓屏 / Win32 SendInput 输入注入 / WASAPI 声音回环 / ViGEmBus 虚拟手柄），macOS 版等于重写整个主机端，目前没做。 |
+
+### 📱 手机端
+
+| 系统 | 能不能用 | 下载 |
+| --- | --- | --- |
+| **Android 7.0+** | ✅ 支持 | **[⬇ 下载 APK](https://github.com/Xymlnl/phone-as-pc-peripherals/releases/latest/download/PhoneMonitor.apk)** — 约 33 KB，自己签名的包，装的时候要点「仍然安装」 |
+| **iOS / iPadOS** | 🟡 网页版可用 | 不用装东西：Safari 打开 `http://电脑IP:8787` 就能用投屏、指针、键盘（传感器 / 麦克风 / 听筒 / 震动这些要靠原生 App，iOS 上装不了未签名 App，所以没有） |
+
+> 还有个带选择界面的下载页：[docs/download.html](docs/download.html)（本地双击就能打开）。
+
 ## 功能
 
 | 模式 | 说明 |
@@ -53,6 +73,10 @@ android-build/   自建 APK：MainActivity + 传感器/麦克风/音频播放/�
 ```
 
 ## 安装（两半都要装）
+
+**最省事的方式**：解压 Windows 包 → 双击 `一键安装.cmd` → 双击 `启动手机副屏.cmd`，插上数据线就完事。
+
+手动方式：
 
 - **电脑端**：Python 服务 + 守护进程 → 见 [docs/INSTALL.md](docs/INSTALL.md)
 - **手机端**：装 `release/PhoneMonitor.apk`（或自己用 `android-build/build_apk.py` 打包）

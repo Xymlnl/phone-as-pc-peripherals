@@ -22,6 +22,18 @@
 
 ## 1. 电脑端
 
+### 方式 A：一键安装（推荐）
+
+装好 [Python 3.10+](https://www.python.org/downloads/)（安装时勾上 **Add python.exe to PATH**），然后：
+
+1. 双击 `一键安装.cmd` —— 自动建独立运行环境、装依赖、自检
+2. 双击 `安装手柄驱动.cmd`（想用手柄才需要，要管理员权限）
+3. 双击 `启动手机副屏.cmd`
+
+Windows 包里已经内置了 adb，插上数据线就能自动连接，不用另外配。
+
+### 方式 B：手动
+
 ```powershell
 # 1) 装依赖
 cd <项目目录>
@@ -41,8 +53,11 @@ python -m venv .venv
 
 ### 1.1 数据线自动连接（推荐）
 
+Windows 免安装包里 **自带 adb**（`tools\platform-tools\adb.exe`），不用另装。
+如果你是自己 clone 仓库、没带 adb，可以：
+
 ```powershell
-# 需要 adb（Android Platform Tools），解压后把路径加进环境变量 ADB_PATH
+# 下载 Android Platform Tools，解压后把路径告诉它
 setx ADB_PATH "C:\platform-tools\adb.exe"
 ```
 
