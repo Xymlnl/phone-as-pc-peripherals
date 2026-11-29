@@ -34,7 +34,7 @@
 | **Android 7.0+** | ✅ 支持 | **[⬇ 下载 APK](https://github.com/Xymlnl/phone-as-pc-peripherals/releases/latest/download/PhoneMonitor.apk)** — 约 33 KB，自己签名的包，装的时候要点「仍然安装」 |
 | **iOS / iPadOS** | 🟡 网页版可用 | 不用装东西：Safari 打开 `http://电脑IP:8787` 就能用投屏、指针、键盘（传感器 / 麦克风 / 听筒 / 震动这些要靠原生 App，iOS 上装不了未签名 App，所以没有） |
 
-> 还有个带选择界面的下载页：[docs/download.html](docs/download.html)（本地双击就能打开）。
+> 嫌表格麻烦可以直接看**下载页**：https://xymlnl.github.io/phone-as-pc-peripherals/ （先选电脑/手机，再选系统）
 
 ## 功能
 
