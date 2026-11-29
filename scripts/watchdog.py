@@ -35,7 +35,9 @@ def take_self_lock():
 
 
 def pythonw():
-    for rel in (r".venv\Scripts\pythonw.exe", r".venv\Scripts\python.exe"):
+    for rel in (os.path.join("runtime", "python", "pythonw.exe"),
+                os.path.join("runtime", "python", "python.exe"),
+                r".venv\Scripts\pythonw.exe", r".venv\Scripts\python.exe"):
         p = os.path.join(HERE, rel)
         if os.path.isfile(p):
             return p

@@ -22,6 +22,7 @@ sys.path.insert(0, HERE)
 
 import usb as usbmod  # noqa: E402
 
+HTTPS_PORT = int(os.environ.get("PHONE_MONITOR_HTTPS_PORT", "8789"))
 PORT = int(os.environ.get("PHONE_MONITOR_PORT", "8787"))
 MODE = os.environ.get("PHONE_MONITOR_MODE", "mirror")
 LOG = os.path.join(HERE, "agent.log")
@@ -58,6 +59,9 @@ def acquire_single_instance_lock():
 def python_for_server():
     """Prefer the venv interpreter (it has Pillow + windows-capture)."""
     candidates = [
+        # 自带的便携运行时优先（Win7 免安装版就靠它）
+        os.path.join(HERE, "runtime", "python", "pythonw.exe"),
+        os.path.join(HERE, "runtime", "python", "python.exe"),
         os.path.join(HERE, ".venv", "Scripts", "pythonw.exe"),
         os.path.join(HERE, ".venv", "Scripts", "python.exe"),
         sys.executable,
@@ -85,6 +89,9 @@ class Agent:
             return
         py = python_for_server()
         args = [py, os.path.join(HERE, "server.py"), "--port", str(PORT), "--mode", MODE]
+        # 多开一个 HTTPS 端口：iPhone 上麦克风/传感器必须走 https
+        if not os.environ.get("PHONE_MONITOR_NO_HTTPS"):
+            args += ["--https", "--https-port", str(HTTPS_PORT)]
         creation = 0x08000000  # CREATE_NO_WINDOW
         log("启动服务:", " ".join(args))
         with open(self.log_path, "ab") as out:

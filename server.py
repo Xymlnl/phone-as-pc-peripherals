@@ -422,6 +422,26 @@ class ViewerHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(jpeg)
             return
+        if path in ("/ca.crt", "/ca.pem"):
+            ca = getattr(self, "ca_path", None)
+            if not ca or not os.path.isfile(ca):
+                self.send_error(404, "no CA")
+                return
+            try:
+                with open(ca, "rb") as fh:
+                    data = fh.read()
+            except OSError:
+                self.send_error(404, "no CA")
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-x509-ca-cert")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Disposition",
+                             'attachment; filename="PhoneMonitorCA.crt"')
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if path == "/favicon.ico":
             self.send_response(204)
             self.send_header("Content-Length", "0")
@@ -824,14 +844,16 @@ class App:
                 log("重建采集失败:", exc)
             self.stopping.wait(5)
 
+    https_port = 0
+
     def stats(self):
         mon = self.controller.monitor()
         return {
             "mode": self.controller.mode,
             "device": mon["device"],
             "rect": mon["rect"],
-            "capture_index": self.controller.capture_index,
-        "capture_backend": self.hub.backend,
+                "capture_index": self.controller.capture_index,
+            "capture_backend": self.hub.backend,
             "encode_ms": round(self.hub.encode_ms, 2),
             "fps_target": self.hub.fps,
             "quality": self.hub.quality,
@@ -842,6 +864,7 @@ class App:
             "error": self.hub.last_error,
             "client": self.client_state,
             "lan_url": self.lan_url,
+            "https_port": self.https_port,
             "audio": self.audio.state(),
             "input": {"count": self.input_count, "last": self.input_last},
             "pad": self.pad.status(),
@@ -894,8 +917,9 @@ class DiscoveryResponder(threading.Thread):
         self.stop_flag.set()
 
 
-def make_server(app, host, port):
-    handler = type("BoundViewerHandler", (ViewerHandler,), {"app": app})
+def make_server(app, host, port, ca_path=None):
+    handler = type("BoundViewerHandler", (ViewerHandler,),
+                   {"app": app, "ca_path": ca_path})
     httpd = ThreadingHTTPServer((host, port), handler)
     httpd.daemon_threads = True
     return httpd
@@ -910,6 +934,10 @@ def main(argv=None):
     parser.add_argument("--quality", type=int, default=60)
     parser.add_argument("--scale", type=float, default=1.0)
     parser.add_argument("--fps", type=int, default=30)
+    parser.add_argument("--https", action="store_true",
+                        help="额外开一个 HTTPS 端口（给 iPhone 用，麦克风/传感器需要 https）")
+    parser.add_argument("--https-port", type=int, default=8789,
+                        help="HTTPS 端口（默认 8789；被占用会自动往后找）")
     parser.add_argument("--capture", default="auto", choices=["auto", "wgc", "gdi"],
                         help="抓屏后端：auto 自动（Win10+ 用 WGC，老系统退回 GDI）/ wgc / gdi")
     parser.add_argument("--no-usb", action="store_true", help="不自动通过 USB 连接手机")
@@ -970,12 +998,59 @@ def main(argv=None):
     if lan_ips:
         app.lan_url = "http://%s:%d/" % (lan_ips[0], args.port)
 
-    httpd = make_server(app, args.host, args.port)
+    # HTTPS（给 iPhone / iPad 用：iOS 只在 https 下才给麦克风和传感器权限）
+    https_ctx = None
+    ca_path = None
+    if args.https:
+        try:
+            import ssl
+            import certs as certmod
+            cert_dir = os.path.join(BASE_DIR, ".certs")
+            ca_path, crt, key, _changed = certmod.ensure(cert_dir)
+            https_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            https_ctx.load_cert_chain(crt, key)
+            https_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+            info = certmod.describe(cert_dir)
+            log("HTTPS 证书就绪（有效期到 %s）" % info.get("expires"))
+        except Exception as exc:
+            https_ctx = None
+            log("[!] HTTPS 没起来:", exc)
+
+    ca_for_handler = ca_path
+    httpd = make_server(app, args.host, args.port, ca_path=ca_for_handler)
     log("服务已启动")
     log("  本机浏览:      http://127.0.0.1:%d/" % args.port)
     for addr in usbmod.lan_addresses():
         log("  局域网(Wi-Fi): http://%s:%d/" % (addr, args.port))
     log("  USB(数据线):   http://127.0.0.1:%d/  (adb reverse 自动完成)" % args.port)
+
+    httpsd = None
+    https_port = args.https_port
+    if https_ctx is not None:
+        # 端口可能被别的软件占了，自动往后让几个
+        for attempt in range(8):
+            try:
+                httpsd = make_server(app, args.host, https_port, ca_path=ca_for_handler)
+                break
+            except OSError as exc:
+                log("  HTTPS 端口 %d 用不了（%s），换下一个试试" % (https_port, exc))
+                httpsd = None
+                https_port += 2
+        try:
+            if httpsd is None:
+                raise OSError("没有可用端口")
+            httpsd.socket = https_ctx.wrap_socket(httpsd.socket, server_side=True)
+            threading.Thread(target=httpsd.serve_forever, kwargs={"poll_interval": 0.3},
+                             daemon=True, name="https-server").start()
+            app.https_port = https_port
+            log("  HTTPS(给 iPhone): https://127.0.0.1:%d/" % https_port)
+            for addr in usbmod.lan_addresses():
+                log("  HTTPS(局域网):    https://%s:%d/" % (addr, https_port))
+            log("  根证书下载:       https://<上面任意地址>/ca.crt  （也可以 http://<IP>:8787/ca.crt）")
+            log("  （iPhone 先装根证书并信任，麦克风/陀螺仪才允许用）")
+        except Exception as exc:
+            httpsd = None
+            log("[!] HTTPS 端口 %d 监听失败:" % args.https_port, exc)
     log("  模式: %s, 画质 %d, 缩放 %.2f, 目标帧率 %d"
         % (args.mode, hub.quality, hub.scale, hub.fps))
 
@@ -1020,6 +1095,11 @@ def main(argv=None):
             httpd.shutdown()
         except Exception:
             pass
+        if httpsd is not None:
+            try:
+                httpsd.shutdown()
+            except Exception:
+                pass
         log("已清理虚拟显示器，服务结束")
 
 

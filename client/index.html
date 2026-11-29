@@ -337,6 +337,8 @@
   #ios-hint.show { display: flex; }
   #ios-hint .txt { flex: 1; }
   #ios-hint .txt b { color: #6fd8ff; }
+  #ios-hint #ios-hint-sub { display: block; margin-top: 6px; font-size: 11px; }
+  #ios-hint #ios-hint-sub a { color: #6fd8ff; }
   #ios-hint .icon {
     width: 30px; height: 30px; flex: 0 0 30px; border-radius: 9px;
     display: grid; place-items: center; font-size: 16px;
@@ -351,7 +353,10 @@
 <body>
 <div id="ios-hint">
   <span class="icon">⇪</span>
-  <span class="txt">点下方 <b>分享</b> → <b>添加到主屏幕</b>，就能全屏当 App 用（没有地址栏）</span>
+  <span class="txt">
+    点下方 <b>分享</b> → <b>添加到主屏幕</b>，就能全屏当 App 用（没有地址栏）
+    <span id="ios-hint-sub"></span>
+  </span>
   <button id="ios-hint-ok">知道了</button>
 </div>
 <canvas id="screen"></canvas>
@@ -552,6 +557,7 @@
   <button id="btn-skip" class="ghost">先用着（不全屏）</button>
 </div>
 
+<script src="/webnative.js"></script>
 <script>
 (function () {
   "use strict";
@@ -1352,11 +1358,19 @@
   };
 
   function airStart() {
-    if (!window.PMBridge || !PMBridge.sensorJson) {
-      document.getElementById("air-info").textContent = "这个页面拿不到传感器（用 App 打开）";
+    if (!hasSensorSource()) {
+      document.getElementById("air-info").textContent =
+        WEB_SENSOR_HINT;
       return;
     }
-    try { PMBridge.sensorOn(); } catch (e) {}
+    if (window.PMBridge && PMBridge.sensorOn) {
+      try { PMBridge.sensorOn(); } catch (e) {}
+    } else if (window.WEBNATIVE) {
+      WEBNATIVE.sensor.start(function (ok, err) {
+        var info = document.getElementById("air-info");
+        if (!ok && info) info.textContent = "空鼠开不了：" + (err || "传感器不可用");
+      });
+    }
     air.on = true;
     air.lastYaw = null;
     air.lastPitch = null;
@@ -1388,7 +1402,7 @@
   function airTick() {
     if (!air.on) return;
     var s;
-    try { s = JSON.parse(PMBridge.sensorJson() || "{}"); } catch (e) { return; }
+    try { s = JSON.parse(sensorJsonRaw() || "{}"); } catch (e) { return; }
     if (!s.ok) return;
     var yaw = s.yaw, pitch = s.pitch;
     if (air.lastYaw === null) { air.lastYaw = yaw; air.lastPitch = pitch; return; }
@@ -1612,8 +1626,27 @@
   var micState = { on: false, dataTimer: null, poll: null };
 
   function micStart() {
-    if (!window.PMBridge || !PMBridge.micStart) {
-      document.getElementById("mic-info").textContent = "这个页面没有原生麦克风桥（用 App 打开）";
+    var usingBridge = !!(window.PMBridge && PMBridge.micStart);
+    if (!usingBridge) {
+      if (!window.WEBNATIVE || !WEBNATIVE.has.mic) {
+        document.getElementById("mic-info").textContent =
+          "这个浏览器拿不到麦克风" + (WEBNATIVE && !WEBNATIVE.secure ? "（需要 https）" : "");
+        return;
+      }
+      document.getElementById("mic-info").textContent = "正在申请麦克风权限…";
+      WEBNATIVE.mic.start(function (ok, err) {
+        if (!ok) {
+          document.getElementById("mic-info").textContent = "打不开麦克风：" + (err || "");
+          micState.on = false;
+          return;
+        }
+        send({ t: "audio", k: "mic", on: true });
+        micState.on = true;
+        document.getElementById("btn-mic").textContent = "停止";
+        document.getElementById("btn-mic").classList.add("on");
+        if (!micState.dataTimer) micState.dataTimer = setInterval(micPump, 60);
+        if (!micState.poll) micState.poll = setInterval(micInfo, 200);
+      });
       return;
     }
     var r = {};
@@ -1635,7 +1668,11 @@
     clearInterval(micState.poll);
     micState.dataTimer = null;
     micState.poll = null;
-    try { PMBridge.micStop(); } catch (e) {}
+    if (window.PMBridge && PMBridge.micStop) {
+      try { PMBridge.micStop(); } catch (e) {}
+    } else if (window.WEBNATIVE) {
+      try { WEBNATIVE.mic.stop(); } catch (e) {}
+    }
     send({ t: "audio", k: "mic", on: false });
     document.getElementById("btn-mic").textContent = "开始";
     document.getElementById("btn-mic").classList.remove("on");
@@ -1645,12 +1682,20 @@
   function micPump() {
     if (!micState.on) return;
     var b64 = "";
-    try { b64 = PMBridge.micRead(); } catch (e) { return; }
+    if (window.PMBridge && PMBridge.micRead) {
+      try { b64 = PMBridge.micRead(); } catch (e) { return; }
+    } else if (window.WEBNATIVE) {
+      try { b64 = WEBNATIVE.mic.read(); } catch (e) { return; }
+    }
     if (b64) send({ t: "amic", d: b64 });
   }
   function micInfo() {
     var info = {};
-    try { info = JSON.parse(PMBridge.micInfo() || "{}"); } catch (e) { return; }
+    if (window.PMBridge && PMBridge.micInfo) {
+      try { info = JSON.parse(PMBridge.micInfo() || "{}"); } catch (e) { return; }
+    } else if (window.WEBNATIVE) {
+      try { info = JSON.parse(WEBNATIVE.mic.info() || "{}"); } catch (e) { return; }
+    }
     document.getElementById("mic-lvl").style.width =
       Math.min(100, Math.round((info.level || 0) * 300)) + "%";
     if (!info.on && micState.on) {
@@ -1672,8 +1717,24 @@
   var spkStatTimer = null;
 
   function spkStart() {
-    if (!window.PMBridge || !PMBridge.playStart) {
-      document.getElementById("spk-info").textContent = "这个页面没有原生播放桥（用 App 打开）";
+    var usingBridge = !!(window.PMBridge && PMBridge.playStart);
+    if (!usingBridge) {
+      if (!window.WEBNATIVE || !WEBNATIVE.has.spk) {
+        document.getElementById("spk-info").textContent = "这个浏览器放不了声音";
+        return;
+      }
+      WEBNATIVE.spk.start(function (ok, err) {
+        if (!ok) {
+          document.getElementById("spk-info").textContent = "打不开播放：" + (err || "");
+          return;
+        }
+        if (micState.on) micStop();
+        send({ t: "audio", k: "spk", on: true });
+        spkOn = true;
+        document.getElementById("btn-spk").textContent = "停止";
+        document.getElementById("btn-spk").classList.add("on");
+        if (!spkStatTimer) spkStatTimer = setInterval(spkInfo, 300);
+      });
       return;
     }
     var r = {};
@@ -1693,7 +1754,11 @@
     spkOn = false;
     clearInterval(spkStatTimer);
     spkStatTimer = null;
-    try { PMBridge.playStop(); } catch (e) {}
+    if (window.PMBridge && PMBridge.playStop) {
+      try { PMBridge.playStop(); } catch (e) {}
+    } else if (window.WEBNATIVE) {
+      try { WEBNATIVE.spk.stop(); } catch (e) {}
+    }
     send({ t: "audio", k: "spk", on: false });
     document.getElementById("btn-spk").textContent = "开始";
     document.getElementById("btn-spk").classList.remove("on");
@@ -1701,7 +1766,11 @@
   }
   function spkInfo() {
     var info = {};
-    try { info = JSON.parse(PMBridge.playInfo() || "{}"); } catch (e) { return; }
+    if (window.PMBridge && PMBridge.playInfo) {
+      try { info = JSON.parse(PMBridge.playInfo() || "{}"); } catch (e) { return; }
+    } else if (window.WEBNATIVE) {
+      try { info = JSON.parse(WEBNATIVE.spk.info() || "{}"); } catch (e) { return; }
+    }
     document.getElementById("spk-info").textContent =
       "已播放 " + Math.round((info.played || 0) / 32000) + " 秒 · " +
       (info.earpiece ? "听筒" : "外放") + (info.err ? (" · " + info.err) : "");
@@ -2109,16 +2178,27 @@
   var autoBright = false;
   function sensorPoll(on) {
     if (on) {
-      try { PMBridge.sensorOn(); } catch (e) {}
+      if (window.PMBridge && PMBridge.sensorOn) {
+        try { PMBridge.sensorOn(); } catch (e) {}
+      } else if (window.WEBNATIVE) {
+        WEBNATIVE.sensor.start(function (ok, err) {
+          var note = document.getElementById("sen-note");
+          if (!ok && note) note.textContent = "传感器不可用：" + (err || "");
+        });
+      }
       if (!senTimer) senTimer = setInterval(senTick, 200);
     } else {
       clearInterval(senTimer);
       senTimer = null;
+      if (!(window.PMBridge && PMBridge.sensorJson) && window.WEBNATIVE) {
+        WEBNATIVE.sensor.stop();
+      }
     }
   }
   function senTick() {
     var s = {};
-    try { s = JSON.parse(PMBridge.sensorJson() || "{}"); } catch (e) { return; }
+    try { s = JSON.parse(sensorJsonRaw() || "{}"); } catch (e) { return; }
+    if (!s.ok && !s.gx && !s.yaw) { return; }
     document.getElementById("sen-info").textContent =
       "陀螺: " + (s.gx || 0) + ", " + (s.gy || 0) + ", " + (s.gz || 0) + " °/s\n" +
       "加速度: " + (s.ax || 0) + ", " + (s.ay || 0) + ", " + (s.az || 0) + " m/s²\n" +
@@ -2126,7 +2206,8 @@
       "光线: " + (s.light >= 0 ? s.light + " lx" : "无") +
       "  距离: " + (s.prox >= 0 ? s.prox : "无") + "\n" +
       "磁场: " + (s.mx || 0) + ", " + (s.my || 0) + ", " + (s.mz || 0) + " µT" +
-      (s.rotvec ? "\n数据源: 融合传感器(ROTATION_VECTOR)" : "\n数据源: 加速度+磁力计");
+      (s.web ? "\n数据源: 网页传感器（没有光线/距离/磁场）"
+             : (s.rotvec ? "\n数据源: 融合传感器(ROTATION_VECTOR)" : "\n数据源: 加速度+磁力计"));
     if (autoBright) {
       var lx = s.light >= 0 ? s.light : 200;
       var op = Math.max(0, Math.min(0.72, 0.62 - Math.log(Math.max(lx, 1)) / 12));
@@ -2145,8 +2226,13 @@
 
   // 主机端推来的音频 / 状态
   function onAudioChunk(msg) {
-    if (spkOn && window.PMBridge && PMBridge.play) {
+    if (!spkOn) return;
+    if (window.PMBridge && PMBridge.play) {
       try { PMBridge.play(msg.d || ""); } catch (e) {}
+      return;
+    }
+    if (window.WEBNATIVE) {
+      try { WEBNATIVE.spk.push(msg.d || "", msg.sr || 16000); } catch (e) {}
     }
   }
 
@@ -2176,7 +2262,10 @@
     mic: function () { return { on: micState.on }; },
     spk: function () { return { on: spkOn, ear: spkEar }; },
     sensor: function () {
-      try { return PMBridge && PMBridge.sensorJson ? PMBridge.sensorJson() : null; } catch (e) { return null; }
+      try { return sensorJsonRaw(); } catch (e) { return null; }
+    },
+    web: function () {
+      try { return window.WEBNATIVE ? WEBNATIVE.stats() : null; } catch (e) { return null; }
     },
     device: function () {
       try { return PMBridge && PMBridge.deviceInfo ? PMBridge.deviceInfo() : null; } catch (e) { return null; }
@@ -2219,6 +2308,27 @@
   if (state.dpr > 1.5) { /* 高分屏保持原样 */ }
 })();
 
+// ---- 传感器来源抽象：有原生桥用原生，没有就用网页传感器 -------------
+var WEB_SENSOR_HINT =
+  "这个页面拿不到传感器：安卓请用 App 打开；iPhone 需要电脑端开 --https、" +
+  "手机用 https:// 打开并允许「运动与方向」权限";
+
+function hasSensorSource() {
+  if (window.PMBridge && PMBridge.sensorJson) return true;
+  if (window.WEBNATIVE && WEBNATIVE.has.sensor) return true;
+  return false;
+}
+
+function sensorJsonRaw() {
+  if (window.PMBridge && PMBridge.sensorJson) {
+    try { return PMBridge.sensorJson(); } catch (e) { return null; }
+  }
+  if (window.WEBNATIVE) {
+    try { return WEBNATIVE.sensor.json(); } catch (e) { return null; }
+  }
+  return null;
+}
+
 // ---- iOS “添加到主屏幕”提示（不影响安卓）---------------------
 (function () {
   try {
@@ -2230,6 +2340,38 @@
     var hideKey = 'iosHintHidden';
     if (!isIOS || standalone) return;
     if (localStorage.getItem(hideKey)) return;
+
+    // 麦克风 / 陀螺仪在 iOS 上必须 https：这里把真正的 https 地址算出来给他
+    (function () {
+      var sub = document.getElementById('ios-hint-sub');
+      if (!sub) return;
+      function fill(port) {
+        var host = location.hostname || '127.0.0.1';
+        if (!port) {
+          sub.innerHTML = '麦克风/陀螺仪需要 <b>https</b>：电脑端启动时加上 <b>--https</b>';
+          return;
+        }
+        var url = 'https://' + host + ':' + port + '/';
+        sub.innerHTML = '要麦克风/陀螺仪，请用 <b>https</b> 打开：' + url +
+          '（<a href="http://' + host + ':8787/ca.crt">点这里先装根证书</a>）';
+      }
+      if (location.protocol === 'https:') {
+        sub.innerHTML = '麦克风/陀螺仪已经可用（https 已开启）';
+        return;
+      }
+      try {
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', '/api/status', true);
+        xhr.timeout = 4000;
+        xhr.onload = function () {
+          var port = 0;
+          try { port = (JSON.parse(xhr.responseText) || {}).https_port || 0; } catch (e) {}
+          fill(port);
+        };
+        xhr.onerror = xhr.ontimeout = function () { fill(0); };
+        xhr.send();
+      } catch (e) { fill(0); }
+    })();
     var box = document.getElementById('ios-hint');
     var btn = document.getElementById('ios-hint-ok');
     if (!box) return;

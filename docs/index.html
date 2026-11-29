@@ -154,6 +154,9 @@
     margin-top: 44px; padding-top: 20px; border-top: 1px solid var(--line);
     text-align: center; color: #6f93aa; font-size: 12.5px;
   }
+  .alts { margin: 8px 0 0; font-size: 12.5px; text-align: center; }
+  .alts a { color: var(--accent2); text-decoration: none; }
+  .alts a:hover { text-decoration: underline; }
   footer a { color: var(--accent2); text-decoration: none; }
   footer a:hover { text-decoration: underline; }
 
@@ -172,7 +175,7 @@
   <header>
     <div class="logo"><i></i>手机当电脑外设</div>
     <h1>选择你的系统，然后下载</h1>
-    <p class="sub">用一台闲置安卓手机，给电脑补上副屏、触控板、空鼠、键盘、麦克风和 Xbox 手柄。不装任何第三方投屏软件。</p>
+    <p class="sub">用一台闲置安卓手机，给电脑补上副屏、触控板、空鼠、键盘、麦克风和 Xbox 手柄。不装任何第三方投屏软件。<br>Windows 免安装版自带 Python，解压双击就能用；iPhone 也能用（见下方说明）。</p>
     <div class="author">作者：<b>大肥鱼</b></div>
   </header>
 
@@ -203,9 +206,10 @@
           <h3>Windows</h3>
           <span class="badge ok">支持</span>
         </div>
-        <p class="meta">Windows 10 / 11（64 位）<b>推荐</b><br>Windows 7 SP1 / 8 / 8.1 也能跑<br>免安装包，已内置 adb 与手柄驱动</p>
-        <a class="btn" id="dl-win" href="https://github.com/Xymlnl/phone-as-pc-peripherals/releases/latest/download/PhoneMonitor-Windows.zip">⬇ 下载 Windows 版</a>
-        <p class="note">解压后双击 <code>一键安装.cmd</code>，再双击 <code>启动手机副屏.cmd</code> 即可。</p>
+        <p class="meta">Windows 10 / 11（64 位）<b>推荐</b><br>Windows 7 SP1 / 8 / 8.1 也能跑<br>已内置 adb、手柄驱动，<b>免安装版还自带 Python</b></p>
+        <a class="btn" id="dl-win" href="https://github.com/Xymlnl/phone-as-pc-peripherals/releases/latest/download/PhoneMonitor-Portable.zip">⬇ 下载免安装版（自带 Python）</a>
+        <p class="note">解压 → 双击 <code>启动手机副屏.cmd</code> 就能用。<b>不用装 Python，不用联网下载依赖。</b></p>
+        <p class="alts"><a href="https://github.com/Xymlnl/phone-as-pc-peripherals/releases/latest/download/PhoneMonitor-Windows.zip">轻量包（约 5 MB，自己装了 Python 的用这个）</a></p>
         <details>
           <summary>老系统（Windows 7 / 8 / 8.1）能用吗？</summary>
           <div class="body">
@@ -213,9 +217,10 @@
             <ul>
               <li>抓屏用 <b>GDI</b>（老系统没有 Windows Graphics Capture），程序会自动切换，不用手动设</li>
               <li><b>只能镜像主屏</b>，扩展屏用不了 —— 虚拟显示器要 Win10 1903 以上</li>
-              <li>Python 最高只能装 <b>3.8.10</b>（3.9 以后就放弃 Win7 了）；建议帧率 20、画质 50</li>
+              <li>用 <b>免安装版</b>就行，里面自带 Python 3.8.10，不用自己装（3.9 以后不支持 Win7）</li>
+              <li>老系统建议帧率 20、画质 50；手柄和声音取决于驱动，装不上也不影响投屏和操作</li>
             </ul>
-            手柄和声音取决于老系统上的驱动，装不上也不影响投屏和操作。
+            免安装版在 Win7 上跑的是 Python 3.8，所以<b>没有虚拟手柄</b>（手柄要 Python 3.9 以上）。
           </div>
         </details>
         <details>

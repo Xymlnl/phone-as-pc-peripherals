@@ -16,7 +16,7 @@
 | 项目 | 推荐 | 最低 |
 | --- | --- | --- |
 | 系统 | Windows 10 / 11 64 位 | **Windows 7 SP1**（能跑，见下面的「老系统说明」） |
-| Python | 3.12 | **3.10**（Win10/11）；**3.8.10**（Windows 7） |
+| Python | **免安装版不用装**（自带 3.8.10） | 轻量包：**3.10**（Win10/11）；Win7 只能用免安装版 |
 | 手机 | 装了 `PhoneMonitor.apk` 的安卓手机 | **Android 7.0** |
 | 扩展屏 | 本机装了 Parsec 虚拟显示器驱动 | 不装就用镜像模式，功能完整 |
 | 手柄 | ViGEmBus 驱动（包里有） | 不装不影响其它功能 |
@@ -27,9 +27,9 @@
    自动退回 **GDI BitBlt**，画质一样，帧率低一些。不用手动设，想知道当前用的哪个看
    `/api/status` 的 `capture_backend` 字段（`wgc` / `gdi`）。
 2. **只能镜像主屏，不能扩展屏**：虚拟显示器驱动（Parsec VDD）要求 Win10 1903+。
-3. **Python 只能装 3.8.10**：Python 3.9 起就不再支持 Windows 7。`一键安装.cmd` 已经
-   允许 3.8，并且会自动给 Python 3.8 装兼容版本的基础库（见 `requirements.txt` 里的
-   `python_version` 分支）。
+3. **直接下免安装版**：里面自带 Python 3.8.10 和全部依赖，不用自己装、不用联网
+   （Python 3.9 起就不再支持 Windows 7，所以免安装版只能在 3.8 上跑，
+   代价是**没有虚拟手柄**）。
 4. **建议参数**：`--fps 20 --quality 50`（老机器 CPU 抓屏更吃资源）。
 5. 手柄 / 声音要用各自驱动，装不上也不影响投屏和键鼠操作。
 
@@ -45,7 +45,17 @@
 
 ## 1. 电脑端
 
-### 方式 A：一键安装（推荐）
+### 方式 0：免安装版（最省事，推荐）
+
+下载 `PhoneMonitor-Portable.zip`（约 34 MB）→ **整个文件夹解压出来** →
+双击 `启动手机副屏.cmd` 就行。
+
+* 包里自带 Python 3.8.10 和全部依赖，不用装 Python、不用联网
+* `一键安装.cmd` 在免安装版里会直接告诉你"已经装好了"
+* 代价：Python 3.8 上**没有虚拟手柄**（手柄要 3.9+，请用轻量包）；
+  抓屏走 GDI，扩展屏需要 Win10 1903+（也用轻量包）
+
+### 方式 A：一键安装（轻量包，需要自己装 Python）
 
 装好 [Python 3.10+](https://www.python.org/downloads/)（安装时勾上 **Add python.exe to PATH**），然后：
 
@@ -167,6 +177,26 @@ driver/ViGEmBusSetup_x64.msi     ← 双击 → 允许 → 下一步到底 → �
 | 弹出「获取打开此 ms-gamebar 链接的应用」 | 系统想打开 Xbox Game Bar 协议但没装 Game Bar。跑一次 `scripts\fix-ms-gamebar.cmd`（只改当前用户注册表，不需要管理员），之后就不弹了；撤销用 `scripts\undo-ms-gamebar.cmd` |
 
 ---
+
+## HTTP/HTTPS 和 iPhone 装证书
+
+电脑端启动时默认会多开一个 **HTTPS 端口 8789**（`--https`，可用 `--https-port` 改；
+被别的软件占用会自动往后找，真正的地址打印在启动窗口里，也可以在
+`http://127.0.0.1:8787/api/status` 的 `https_port` 字段看到）。
+
+* **安卓 App / 电脑自己**：继续用 `http://电脑IP:8787`，不受影响
+* **iPhone**：麦克风、陀螺仪这些必须走 https，iOS 才给权限
+
+第一次在 iPhone 上设置：
+
+1. Safari 打开 `http://电脑IP:8787/ca.crt`（注意是 **http**，这一步不用证书）
+   → 提示下载描述文件 → 允许
+2. 设置 → 通用 → VPN与设备管理 → 点 `PhoneMonitor Local CA` → 安装
+3. 设置 → 通用 → 关于本机 → **证书信任设置** → 把 `PhoneMonitor Local CA` 打开
+4. Safari 打开 `https://电脑IP:8789` → 分享 → 添加到主屏幕
+
+证书是本机自己签的（存在程序目录的 `.certs\` 里，10 年有效，服务器证书 IP 变了会自动重签）。
+不想用 https 就在启动参数里去掉 `--https`，或者设环境变量 `PHONE_MONITOR_NO_HTTPS=1`。
 
 ## 附录：iPhone / iPad
 

@@ -15,7 +15,13 @@
 
 ## 一、现在就能用的办法：加到主屏幕
 
-手机端页面本来就是网页，iPhone 用 **Safari** 打开 `http://电脑IP:8787`，然后：
+手机端页面本来就是网页。**先装一次证书**（不然 iOS 不给麦克风和传感器权限）：
+
+1. Safari 打开 `http://电脑IP:8787/ca.crt` 下载根证书（这一步用 http 就行）
+2. 设置 → 通用 → VPN与设备管理 → 安装描述文件
+3. 设置 → 通用 → 关于本机 → **证书信任设置** → 打开 `PhoneMonitor Local CA`
+
+然后用 **Safari** 打开 `https://电脑IP:8789`（**https，端口 8789**，主机端默认已开），然后：
 
 1. 点底部中间的 **分享** 按钮（方框 + 向上箭头）
 2. 往下滑，点 **添加到主屏幕**
@@ -33,18 +39,23 @@
 | 键盘输入 | ✅ | 标准 input 事件 |
 | Xbox 手柄面板 | ✅ | 纯网页 + WebSocket，电脑端装 ViGEmBus 就行 |
 | 画质 / 帧率 / 缩放调节 | ✅ | 发消息给电脑端 |
-| 空鼠（手机当空中鼠标） | ❌ | 要陀螺仪原始数据，iOS 只允许原生 App 或 HTTPS 网页拿 |
-| 传感器面板 | ❌ | 同上（DeviceOrientation 在 iOS 上要求 HTTPS + 用户授权） |
-| 麦克风（手机麦 → 电脑音箱） | ❌ | `getUserMedia` 在 iOS 上强制 HTTPS，且要原生权限弹窗 |
-| 听筒 / 扬声器（电脑声音 → 手机） | ❌ | 走的是原生音频桥 |
+| 空鼠（手机当空中鼠标） | ✅ | `DeviceOrientation`/`DeviceMotion`，https + 用户授权后可用 |
+| 传感器面板 | ✅ | 同上；没有光线/距离/磁场（浏览器不提供） |
+| 麦克风（手机麦 → 电脑音箱） | ✅ | `getUserMedia` + Web Audio 重采样 16k 送给电脑端 |
+| 听筒 / 扬声器（电脑声音 → 手机） | ✅ | Web Audio 播放电脑端推来的 PCM（网页只有外放，没有听筒） |
 | 震动回馈 | ❌ | iOS Safari 没有 `navigator.vibrate` |
 | 锁定横竖屏 | ❌ | `screen.orientation.lock()` iOS 不支持 |
 | 从相册选图传到电脑 | ❌ | 需要原生 `<input type=file>` 授权 + 原生桥 |
 
-> 一个办法能让上面那些"❌"里的**一部分**复活：给电脑端套一层 HTTPS（自签证书
-> + 在 iPhone 上装信任的根证书）。这样 `getUserMedia`、`DeviceMotion` 就允许了，
-> 麦克风和传感器能走网页。但要在手机上装证书、信任描述文件，体验比较折腾，
-> 所以我没默认做。**你要的话我可以加一个 `--https` 开关。**
+> **HTTPS 已经内置了**：主机端启动时默认多开一个 HTTPS 端口（`--https`，默认 8789，
+> 可以 `--https-port` 改），用 `certs.py` 自签一个本地 CA + 服务器证书，
+> 证书里自动带上本机所有 IP，IP 变了会自动重签。
+> 这样 `getUserMedia`、`DeviceOrientation` 在 iPhone 上就都放行了 ——
+> 上面那四个 ✅ 就是这么来的，全在 `client/webnative.js` 里用网页 API 实现，
+> 安卓 App 里仍然优先走原生桥（`window.PMBridge`），两边互不影响。
+>
+> 剩下真做不到的只有两个：**震动**（iOS Safari 没有 `navigator.vibrate`）和
+> **锁定横竖屏**（iOS Safari 没有 `screen.orientation.lock()`）。要这两个只能用原生 App。
 
 ---
 

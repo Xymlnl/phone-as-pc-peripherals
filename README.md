@@ -24,8 +24,8 @@
 
 | 系统 | 能不能用 | 下载 |
 | --- | --- | --- |
-| **Windows 10 / 11（64 位）** | ✅ 支持 | **[⬇ 下载 Windows 版](https://github.com/Xymlnl/phone-as-pc-peripherals/releases/latest/download/PhoneMonitor-Windows.zip)** — 免安装包，约 5.5 MB，内置 adb 和手柄驱动 |
-| **Windows 7 SP1 / 8 / 8.1** | 🟡 能跑 | 同一个包。抓屏自动改用 GDI（老系统没有 Windows Graphics Capture），**只能镜像、不能扩展屏**；Python 最高只能装 3.8.10；建议帧率 20、画质 50 |
+| **Windows 10 / 11（64 位）** | ✅ 支持 | **[⬇ 下载免安装版](https://github.com/Xymlnl/phone-as-pc-peripherals/releases/latest/download/PhoneMonitor-Portable.zip)**（约 34 MB，**自带 Python 和全部依赖，解压双击就能用**）<br>或者 [轻量包](https://github.com/Xymlnl/phone-as-pc-peripherals/releases/latest/download/PhoneMonitor-Windows.zip)（约 5.5 MB，需要自己先装 Python 3.10+） |
+| **Windows 7 SP1 / 8 / 8.1** | 🟡 能跑 | **用免安装版**（里面就是 Python 3.8.10，不用自己装）。抓屏自动改用 GDI，**只能镜像、不能扩展屏**；没有虚拟手柄；建议帧率 20、画质 50 |
 | **macOS** | ❌ 暂不支持 | 主机端依赖 Windows 专有接口（Windows Graphics Capture 抓屏 / Win32 SendInput 输入注入 / WASAPI 声音回环 / ViGEmBus 虚拟手柄），macOS 版等于重写整个主机端，目前没做。 |
 
 ### 📱 手机端
@@ -33,7 +33,7 @@
 | 系统 | 能不能用 | 下载 |
 | --- | --- | --- |
 | **Android 7.0+** | ✅ 支持 | **[⬇ 下载 APK](https://github.com/Xymlnl/phone-as-pc-peripherals/releases/latest/download/PhoneMonitor.apk)** — 约 33 KB，自己签名的包，装的时候要点「仍然安装」 |
-| **iOS / iPadOS** | 🟡 加到主屏幕可用 | 不用装东西：Safari 打开 `http://电脑IP:8787` → 分享 → **添加到主屏幕**，就是一个全屏、没有地址栏的 App。能用投屏、指针/触控板、键盘、手柄面板；用不了空鼠、传感器、麦克风、听筒、震动。想做原生 App 见 [`ios/`](ios/README.md) |
+| **iOS / iPadOS** | 🟡 加到主屏幕可用 | 不用装东西：Safari 打开 `https://电脑IP:8789`（**HTTPS，主机端默认已开**）→ 分享 → **添加到主屏幕**，就是一个全屏、没有地址栏的 App。投屏、指针/触控板、键盘、空鼠、传感器、麦克风、听筒都能用（第一次先在 `http://电脑IP:8787/ca.crt` 装根证书并信任，见 [docs/INSTALL.md](docs/INSTALL.md#httphttps-和-iphone-装证书)）。用不了震动和锁定横竖屏（iOS 浏览器不给）。想做原生 App 见 [`ios/`](ios/README.md) |
 
 > 嫌表格麻烦可以直接看**下载页**：https://xymlnl.github.io/phone-as-pc-peripherals/ （先选电脑/手机，再选系统）
 
@@ -44,7 +44,7 @@
 | 项目 | 要求 |
 | --- | --- |
 | 系统 | Windows 10 / 11 64 位（推荐）；Windows 7 SP1 / 8 / 8.1 能跑，见下表 |
-| Python | 3.10 以上（Win10/11）；Windows 7 最高只能 3.8.10 |
+| Python | **免安装版不用装**（自带 3.8.10，Win7 到 Win11 都能跑）；轻量包需要 3.10 以上（Win7 最高 3.8.10，只能配免安装版） |
 | 权限 | 手柄要装 ViGEmBus 驱动（包里有）；扩展屏要装 Parsec 虚拟显示器驱动 |
 
 | 系统 | 抓屏方式 | 镜像主屏 | 扩展屏 | 建议帧率 |
@@ -62,7 +62,7 @@
 | 项目 | 要求 |
 | --- | --- |
 | Android | **7.0（API 24）及以上**，没有上限，新版安卓装同一个 APK。用到的都是 7.0 就有的 API，WebView 建议 Chrome 71+ |
-| iOS / iPadOS | iOS 12 以上，Safari 打开即可，建议「添加到主屏幕」当 App 用 |
+| iOS / iPadOS | iOS 12 以上；Safari 打开 `https://电脑IP:8789`（麦克风/传感器必须 https），建议「添加到主屏幕」当 App 用 |
 | 浏览器 | 手机端 UI 是网页，改界面不用重装 APK；电脑端服务更新后手机刷新即可 |
 
 ## 功能
@@ -105,7 +105,8 @@ android-build/   自建 APK：MainActivity + 传感器/麦克风/音频播放/�
 
 ## 安装（两半都要装）
 
-**最省事的方式**：解压 Windows 包 → 双击 `一键安装.cmd` → 双击 `启动手机副屏.cmd`，插上数据线就完事。
+**最省事的方式**（免安装版）：解压 → 双击 `启动手机副屏.cmd`，插上数据线就完事，全程不用装 Python、不用联网。
+（用轻量包的话：双击 `一键安装.cmd` 装依赖，再双击 `启动手机副屏.cmd`。）
 
 手动方式：
 
@@ -136,6 +137,7 @@ python -m venv .venv
 
 - Python: `windows-capture`, `Pillow`, `numpy`, `soundcard`, `vgamepad`
 - 驱动（可选）: [ViGEmBus](https://github.com/nefarius/ViGEmBus)（手柄功能需要，BSD-3-Clause）
+- HTTPS（可选）: `cryptography`（自签本地 CA，只有 iPhone 用麦克风/传感器时才需要）
 - 扩展屏模式复用本机已安装的 Parsec 虚拟显示器驱动
 
 ## 说明 / 已知限制
