@@ -153,12 +153,18 @@ public class MainActivity extends Activity {
         if (url == null || url.isEmpty() || url.equals("about:blank")) {
             return true;
         }
+        // 本地页面只认 APK 自己的 assets
         if (url.startsWith("file:///android_asset/")) {
             return true;
         }
+        // 只认 http(s)：file / content / intent / mailto 这些既不挂原生桥，
+        // 也别在这个 WebView 里打开
         String want = originOf(url);
+        if (!want.startsWith("http://") && !want.startsWith("https://")) {
+            return false;
+        }
         String have = trustedOrigin;
-        return want.length() > 0 && have != null && want.equals(have);
+        return have != null && want.equals(have);
     }
 
     /** 页面切换时决定挂不挂原生桥。 */
