@@ -73,6 +73,29 @@
   #overlay button.ghost { background: #ffffff14; color: #cfe8f5; }
   #kb { position: fixed; left: -9999px; top: 0; width: 10px; height: 10px; opacity: 0; }
 
+  /* ---------------- 配对（第一次用 Wi-Fi 连这台电脑） ---------------- */
+  #pair {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 16px; background: #000000f2; z-index: 60;
+    text-align: center; padding: 24px;
+  }
+  #pair.hidden { display: none; }
+  #pair h1 { margin: 0; font-size: 20px; font-weight: 600; color: #e9f6ff; }
+  #pair p { margin: 0; color: #8fb0c4; font-size: 13px; line-height: 1.7; max-width: 340px; }
+  #pair p.err { color: #ff8a80; min-height: 18px; }
+  #pair input {
+    width: 200px; padding: 12px 14px; border-radius: 12px; border: 1px solid #ffffff26;
+    background: #ffffff10; color: #eaf6ff; font-size: 24px; letter-spacing: 8px;
+    text-align: center; font-variant-numeric: tabular-nums;
+  }
+  #pair input:focus { outline: none; border-color: #1e88e5; }
+  #pair button {
+    background: #1e88e5; color: #fff; border: 0; border-radius: 12px;
+    padding: 13px 26px; font-size: 15px; font-weight: 600;
+  }
+  #pair button.ghost { background: #ffffff14; color: #cfe8f5; }
+  #pair code { color: #9fd2ff; font-size: 13px; }
+
   /* ---------------- 模式切换（底部工具条） ---------------- */
   /* 小号 ☰：不挡画面，点一下弹/收工具条 */
   #fab {
@@ -557,6 +580,17 @@
   <button id="btn-skip" class="ghost">先用着（不全屏）</button>
 </div>
 
+<div id="pair" class="hidden">
+  <h1>需要配对</h1>
+  <p id="pair-text">这台电脑第一次让你连。到那台电脑上双击「查看配对码.cmd」，
+     或者看启动窗口里那行 <code>配对码: 123456</code>，把 6 位数字填进来。</p>
+  <input id="pair-code" inputmode="numeric" pattern="[0-9]*" maxlength="6"
+         autocomplete="off" autocorrect="off" spellcheck="false" placeholder="000000">
+  <p class="err" id="pair-err"></p>
+  <button id="pair-go">配 对</button>
+  <button id="pair-later" class="ghost">稍后再说</button>
+</div>
+
 <script src="/webnative.js"></script>
 <script>
 (function () {
@@ -654,7 +688,98 @@
     return proto + "//" + location.host + "/ws";
   }
 
+  // ---- 配对 / 鉴权 ------------------------------------------------------
+  var pairEl = document.getElementById("pair");
+  var pairInput = document.getElementById("pair-code");
+  var pairErr = document.getElementById("pair-err");
+  var pairText = document.getElementById("pair-text");
+  var pairBusy = false;
+
+  function jsonReq(method, path, body, cb) {
+    var xhr = new XMLHttpRequest();
+    xhr.open(method, path, true);
+    xhr.timeout = 8000;
+    if (body) xhr.setRequestHeader("Content-Type", "application/json");
+    xhr.onload = function () {
+      var data = null;
+      try { data = JSON.parse(xhr.responseText || "{}"); } catch (e) { data = null; }
+      cb(xhr.status, data);
+    };
+    xhr.onerror = function () { cb(0, null); };
+    xhr.ontimeout = function () { cb(0, null); };
+    try { xhr.send(body ? JSON.stringify(body) : null); } catch (e) { cb(0, null); }
+  }
+
+  function showPair(msg) {
+    state.needPair = true;
+    pairEl.classList.remove("hidden");
+    pairErr.textContent = msg || "";
+    try { pairInput.focus(); } catch (e) {}
+  }
+
+  function hidePair() {
+    state.needPair = false;
+    pairEl.classList.add("hidden");
+  }
+
+  function sendPair() {
+    if (pairBusy) return;
+    var code = (pairInput.value || "").replace(/\D/g, "").slice(0, 6);
+    if (code.length !== 6) { pairErr.textContent = "配对码是 6 位数字"; return; }
+    pairBusy = true;
+    pairErr.textContent = "正在配对…";
+    var name = navigator.userAgent.indexOf("iPhone") >= 0 || navigator.userAgent.indexOf("iPad") >= 0
+      ? "iPhone/iPad" : (navigator.userAgent.indexOf("Android") >= 0 ? "安卓手机" : "浏览器");
+    jsonReq("POST", "/api/pair", { code: code, name: name }, function (status, data) {
+      pairBusy = false;
+      if (status === 200 && data && data.ok) {
+        pairErr.textContent = "";
+        hidePair();
+        ovText.textContent = "配对成功，正在连接…";
+        connect();
+        return;
+      }
+      if (status === 0) {
+        pairErr.textContent = "连不上电脑，检查是不是同一个 Wi-Fi";
+      } else if (data && data.error) {
+        pairErr.textContent = data.error;
+      } else {
+        pairErr.textContent = "配对失败（HTTP " + status + "）";
+      }
+      try { pairInput.select(); } catch (e) {}
+    });
+  }
+
+  document.getElementById("pair-go").addEventListener("click", sendPair);
+  document.getElementById("pair-later").addEventListener("click", function () {
+    pairEl.classList.add("hidden");
+    ovText.textContent = "没配对，先输配对码才能投屏";
+    overlay.classList.remove("hidden");
+  });
+  pairInput.addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter") { ev.preventDefault(); sendPair(); }
+  });
+  pairInput.addEventListener("input", function () {
+    pairInput.value = (pairInput.value || "").replace(/\D/g, "").slice(0, 6);
+  });
+
+  // 先问服务端要不要配对，再决定是连接还是弹配对界面
+  function bootstrap() {
+    jsonReq("GET", "/api/auth", null, function (status, data) {
+      // 老版本服务端没有这个接口（404）或者自定义客户端：直接连，别挡路
+      if (status !== 200 || !data) { connect(); return; }
+      if (data.need_pair) {
+        ovText.textContent = "这台电脑需要配对";
+        showPair("");
+        return;
+      }
+      hidePair();
+      connect();
+    });
+  }
+
   function connect() {
+    if (state.needPair) return;
     if (state.ws) { try { state.ws.close(); } catch (e) {} }
     var ws = new WebSocket(wsUrl());
     ws.binaryType = "arraybuffer";
@@ -675,6 +800,7 @@
       overlay.classList.remove("hidden");
       ovText.textContent = "与主机的连接断开了，正在重试…";
       state.retry = Math.min(state.retry + 1, 6);
+      if (state.needPair) return;
       if (state.retry >= 3 && window.PMBridge && window.PMBridge.reconnect) {
         // 地址可能变了（换网络 / 重新插线），让 App 重新探测主机
         try { PMBridge.reconnect(); } catch (e) {}
@@ -2298,7 +2424,7 @@
 
   // ------------------------------------------------------------------ start
   resize();
-  connect();
+  bootstrap();
   hideHudSoon();
   // 在「手机副屏」App 里打开时（?app=1）不需要手动点全屏，直接开始
   if (location.search.indexOf("app=1") >= 0) {
@@ -2364,6 +2490,10 @@ function sensorJsonRaw() {
         xhr.open('GET', '/api/status', true);
         xhr.timeout = 4000;
         xhr.onload = function () {
+          if (xhr.status === 401) {
+            sub.innerHTML = '先在上面完成配对，再回来看 https 地址';
+            return;
+          }
           var port = 0;
           try { port = (JSON.parse(xhr.responseText) || {}).https_port || 0; } catch (e) {}
           fill(port);

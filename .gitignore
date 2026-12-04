@@ -55,3 +55,6 @@ icon_layout.py
 icons_mode.py
 
 !scripts/*.cmd
+
+# pairing tokens (per-machine, never commit)
+.auth/

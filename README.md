@@ -65,6 +65,27 @@
 | iOS / iPadOS | iOS 12 以上；Safari 打开 `https://电脑IP:8789`（麦克风/传感器必须 https），建议「添加到主屏幕」当 App 用 |
 | 浏览器 | 手机端 UI 是网页，改界面不用重装 APK；电脑端服务更新后手机刷新即可 |
 
+## 安全（v1.4 起默认开启）
+
+这个服务会抓你的屏幕、注入键鼠、开麦克风，所以不能让它裸奔在局域网里。现在的规则：
+
+| 谁 | 要不要配对 | 为什么 |
+| --- | --- | --- |
+| 本机回环 `127.0.0.1`（数据线 `adb reverse` 也走这里） | 不用 | 只有本机能访问，别人进不来 |
+| 同一局域网里的其它设备（Wi-Fi） | **要**：输一次 6 位配对码 | 配对成功后发一个长期令牌（HttpOnly Cookie，十年有效），这台设备以后免输 |
+| 局域网里的陌生设备 | 拒绝：`/api/*` 和 `/ws` 全要令牌 | 没令牌看不到画面、动不了鼠标、改不了画质 |
+
+- 配对码：**每次启动随机生成**，只在本机可见（`/api/paircode` 只答回环请求），输错 6 次锁 1 分钟。
+- 令牌存在程序目录 `.auth/tokens.json`（不进 git），删掉这个文件=所有设备重新配对。
+- WebSocket 握手会校验 `Origin` 与 `Host` 是否同源，挡掉「随便打开一个网页就被跨站连上本机服务」。
+- 帧长上限 1 MiB、整条消息 4 MiB，客户端帧必须掩码，控制帧长度/分片都按 RFC 6455 校验。
+- 手机 App 只允许跳到它自己加载过的那个地址；离开该页面就摘掉原生桥（`PMBridge`），
+  版本内置的 WebView 调试口在正式包里关闭。
+
+不想要这层？启动时加 `--no-auth`（不推荐）。想固定配对码：`--pair-code 123456`。
+
+更细的威胁模型和"没防住什么"，见 [docs/SECURITY.md](docs/SECURITY.md)。
+
 ## 功能
 
 | 模式 | 说明 |
@@ -96,7 +117,8 @@ vdd.py           Parsec 虚拟显示器（扩展屏模式，IOCTL 控制）
 audio.py         声音双向：手机麦克风→电脑、电脑→手机（soundcard / WASAPI）
 gamepad.py       虚拟 Xbox 360 手柄（ViGEmBus + vgamepad），震动回传
 usb.py           adb 封装（无窗口调用、设备轮询）
-wsproto.py       极简 WebSocket 服务端
+auth.py          配对与鉴权（6 位配对码 + 长期令牌，局域网连接受它管）
+wsproto.py       极简 WebSocket 服务端（RFC 6455，带帧长/掩码/分片/Origin 校验）
 client/index.html 手机端 UI（投屏 canvas + 7 个模式面板）
 client/manifest.json + icon-*.png  PWA 清单和图标（iOS「添加到主屏幕」用）
 ios/             iOS 端：Xcode 工程骨架 + 原生桥（没 Mac 编不了，先放着）
@@ -107,6 +129,9 @@ android-build/   自建 APK：MainActivity + 传感器/麦克风/音频播放/�
 
 **最省事的方式**（免安装版）：解压 → 双击 `启动手机副屏.cmd`，插上数据线就完事，全程不用装 Python、不用联网。
 （用轻量包的话：双击 `一键安装.cmd` 装依赖，再双击 `启动手机副屏.cmd`。）
+
+启动窗口最后会打出 **配对码**（6 位数字）。用**数据线**的手机不需要它；用 **Wi-Fi** 的手机第一次连要输一次，
+之后这台手机就被记住了（想再查配对码：双击 `查看配对码.cmd`）。
 
 手动方式：
 
@@ -138,6 +163,7 @@ python -m venv .venv
 - Python: `windows-capture`, `Pillow`, `numpy`, `soundcard`, `vgamepad`
 - 驱动（可选）: [ViGEmBus](https://github.com/nefarius/ViGEmBus)（手柄功能需要，BSD-3-Clause）
 - HTTPS（可选）: `cryptography`（自签本地 CA，只有 iPhone 用麦克风/传感器时才需要）
+- 配对鉴权：纯标准库（`hmac`/`secrets`/`json`），不需要额外依赖
 - 扩展屏模式复用本机已安装的 Parsec 虚拟显示器驱动
 
 ## 说明 / 已知限制
@@ -145,6 +171,9 @@ python -m venv .venv
 - 手柄需要 ViGEmBus 内核驱动（安装需管理员）。
 - 部分国产系统会把手机底部左侧电容键吃掉，App 拦不到；右侧返回键=右键，音量键可当左/右键。
 - 手机锁屏后系统会暂停网页定时器，麦克风/空鼠会停。
+- 配对令牌是"这台设备长期有效"，不是"每次连接都要确认"。公用电脑/多人共用的 Wi-Fi 下，
+  建议定期删 `.auth/tokens.json` 让所有人重新配对。
+- 服务本身跑在你的用户账户下，配对只挡住"谁能连"，挡不住"你的账户本身能做什么"。
 
 ## License
 

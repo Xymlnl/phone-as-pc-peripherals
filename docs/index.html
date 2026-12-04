@@ -175,7 +175,8 @@
   <header>
     <div class="logo"><i></i>手机当电脑外设</div>
     <h1>选择你的系统，然后下载</h1>
-    <p class="sub">用一台闲置安卓手机，给电脑补上副屏、触控板、空鼠、键盘、麦克风和 Xbox 手柄。不装任何第三方投屏软件。<br>Windows 免安装版自带 Python，解压双击就能用；iPhone 也能用（见下方说明）。</p>
+    <p class="sub">用一台闲置安卓手机，给电脑补上副屏、触控板、空鼠、键盘、麦克风和 Xbox 手柄。不装任何第三方投屏软件。<br>Windows 免安装版自带 Python，解压双击就能用；iPhone 也能用（见下方说明）。
+    <br>Wi-Fi 连接第一次要输电脑上的 <b>6 位配对码</b>；数据线不用。</p>
     <div class="author">作者：<b>大肥鱼</b></div>
   </header>
 
@@ -292,13 +293,18 @@
           <summary>iPhone / iPad 怎么连？</summary>
           <div class="body">
             1. 电脑先跑起来（Windows 版，见上一步）<br>
-            2. 手机和电脑连<b>同一个 Wi-Fi</b><br>
-            3. Safari 打开 <code>http://电脑IP:8787</code>（IP 看电脑上显示的地址）<br>
-            4. 点底部分享按钮 → <b>添加到主屏幕</b> → 添加<br>
+            2. 手机和电脑连<b>同一个 Wi-Fi</b>，第一次要输电脑上的 <b>6 位配对码</b><br>
+            3. 先装一次根证书：Safari 打开 <code>http://电脑IP:8787/ca.crt</code> →
+            设置 → 通用 → VPN与设备管理 → 安装 →
+            关于本机 → 证书信任设置 → 打开完全信任<br>
+            4. Safari 打开 <code>https://电脑IP:8789</code>（<b>https</b> + 端口 <b>8789</b>，
+            iOS 规定麦克风/陀螺仪只给安全连接）<br>
+            5. 点底部分享按钮 → <b>添加到主屏幕</b> → 添加<br>
             <div style="margin-top:8px">
-              能用：<b>投屏、指针/触控板、键盘、Xbox 手柄面板、画质帧率调节</b>。<br>
-              用不了：空鼠、传感器面板、麦克风、听筒/扬声器、震动、横竖屏锁定、相册传图
-              —— 这些要读原生硬件，网页拿不到。
+              能用：<b>投屏、指针/触控板、键盘、空鼠、传感器面板、麦克风、听筒/扬声器</b>
+              （空鼠/传感器/麦克风/听筒在 https 下用网页接口实现，效果和安卓相比少一点精度）。<br>
+              用不了：<b>震动、横竖屏锁定、相册传图</b> —— iOS 浏览器就是不给这几个能力。
+              要做到就得编原生 App，见仓库 <code>ios/</code> 目录。
             </div>
             <div style="margin-top:8px; color:#9aa8b5">
               说明：iOS 侧要真做成原生 App，必须有 macOS + Xcode 签名，这台电脑做不出来。
@@ -312,9 +318,29 @@
     </div>
   </section>
 
+  <h2 class="step"><span class="n">!</span>关于安全（v1.4 起默认开启）</h2>
+  <div class="card" style="text-align:left; padding:18px 20px;">
+    <p style="margin:0 0 8px; color:#cfe8f5; font-size:13.5px; line-height:1.9;">
+      这个服务会抓屏幕、注入键鼠、开麦克风，所以不能让它裸奔在局域网里：
+    </p>
+    <ul style="margin:0; padding-left:18px; color:#9fb6c6; font-size:13px; line-height:1.9;">
+      <li><b>数据线</b>连接不用配对（走本机回环，外面进不来）。</li>
+      <li><b>Wi-Fi</b> 连接的设备第一次要输电脑上的 <b>6 位配对码</b>，配对成功记住这台设备。</li>
+      <li>没令牌的设备：看不了画面、动不了鼠标、改不了画质（<code>/api/*</code> 和 <code>/ws</code> 都要令牌）。</li>
+      <li>WebSocket 校验 Origin 同源，帧长/掩码/分片按 RFC 6455 严格检查。</li>
+      <li>安卓 App 只允许停在它自己加载过的地址，跳走就摘掉原生桥；正式包关闭 WebView 调试口。</li>
+    </ul>
+    <p style="margin:10px 0 0; color:#7fa8bf; font-size:12.5px;">
+      更细的威胁模型（包括"没防住什么"）见
+      <a href="https://github.com/Xymlnl/phone-as-pc-peripherals/blob/main/docs/SECURITY.md"
+         style="color:#29b6f6">docs/SECURITY.md</a>。
+    </p>
+  </div>
+
   <footer>
     <a href="https://github.com/Xymlnl/phone-as-pc-peripherals">GitHub 仓库</a> ·
     <a href="https://github.com/Xymlnl/phone-as-pc-peripherals/blob/main/docs/INSTALL.md">安装教程</a> ·
+    <a href="https://github.com/Xymlnl/phone-as-pc-peripherals/blob/main/docs/SECURITY.md">安全说明</a> ·
     <a href="https://github.com/Xymlnl/phone-as-pc-peripherals/releases">历史版本</a>
     <div style="margin-top:10px; color:#4f6b7d">MIT License · 作者 大肥鱼</div>
   </footer>

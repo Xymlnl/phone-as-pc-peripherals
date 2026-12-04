@@ -39,6 +39,10 @@ public class MainActivity extends Activity {
     private volatile String lastFoundHost = null;
     private volatile String currentMode = "viewer";
     private volatile int buzzCount = 0;
+    private Bridge bridge;
+    private volatile String trustedOrigin = null;   // App 自己加载过的那个源
+    private volatile boolean bridgeAttached = false;
+
     private SensorHub sensors;
     private MicCapture mic;
     private PcmPlayer player;
@@ -54,8 +58,12 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         web.setBackgroundColor(0xff000000);
         try {
+            // 正式包（debuggable=false）不开远程调试：否则别人插上数据线就能
+            // 通过调试协议直接操作这个 WebView
+            boolean debuggable = (getApplicationInfo().flags
+                    & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
             if (Build.VERSION.SDK_INT >= 19) {
-                WebView.setWebContentsDebuggingEnabled(true);
+                WebView.setWebContentsDebuggingEnabled(debuggable);
             }
         } catch (Exception ignored) {
         }
@@ -69,17 +77,24 @@ public class MainActivity extends Activity {
         s.setBuiltInZoomControls(false);
         s.setDisplayZoomControls(false);
         s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        // 只需要读 APK 里的 assets；不允许 file:// 页面发起跨域请求
         s.setAllowFileAccess(true);
-        s.setAllowContentAccess(true);
+        s.setAllowContentAccess(false);
         try {
-            s.setAllowFileAccessFromFileURLs(true);
-            s.setAllowUniversalAccessFromFileURLs(true);
+            s.setAllowFileAccessFromFileURLs(false);
         } catch (Exception ignored) {
         }
-        if (Build.VERSION.SDK_INT >= 21) {
-            s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        try {
+            s.setAllowUniversalAccessFromFileURLs(false);
+        } catch (Exception ignored) {
         }
-        web.addJavascriptInterface(new Bridge(this), "PMBridge");
+        s.setJavaScriptCanOpenWindowsAutomatically(false);
+        s.setSupportMultipleWindows(false);
+        if (Build.VERSION.SDK_INT >= 21) {
+            s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        }
+        bridge = new Bridge(this);
+        // 不在 onCreate 里挂桥：等确认是可信页面（onPageStarted）再挂
         web.setWebViewClient(new PageClient(this));
         setContentView(web);
 
@@ -92,6 +107,86 @@ public class MainActivity extends Activity {
         requestMicPermission();
         // 每次启动都恢复成"跟随手机方向"，避免上次锁在竖屏/横屏出不来
         applyScreenOrientation("auto");
+    }
+
+    // ---- WebView 信任边界 ------------------------------------------------
+    /** 把 scheme://host:port 归一成一个"源"；非 http(s) 只返回 scheme。 */
+    static String originOf(String url) {
+        if (url == null) {
+            return "";
+        }
+        try {
+            android.net.Uri u = android.net.Uri.parse(url);
+            String scheme = u.getScheme();
+            if (scheme == null) {
+                return "";
+            }
+            scheme = scheme.toLowerCase();
+            if (!scheme.equals("http") && !scheme.equals("https")) {
+                return scheme;
+            }
+            String host = u.getHost();
+            if (host == null) {
+                return "";
+            }
+            int port = u.getPort();
+            if (port < 0) {
+                port = scheme.equals("https") ? 443 : 80;
+            }
+            return scheme + "://" + host.toLowerCase() + ":" + port;
+        } catch (Exception exc) {
+            return "";
+        }
+    }
+
+    /** App 自己决定要加载的地址（别的地址一律不算可信）。 */
+    void loadTrusted(String url) {
+        trustedOrigin = originOf(url);
+        // 先挂桥再加载：页面的 JS 一跑起来就能看到 window.PMBridge，
+        // 不用赌 onPageStarted 和页面执行的先后顺序
+        syncBridgeFor(url);
+        web.loadUrl(url);
+    }
+
+    /** 这个地址能不能让 WebView 去（导航白名单）。 */
+    public boolean isTrustedUrl(String url) {
+        if (url == null || url.isEmpty() || url.equals("about:blank")) {
+            return true;
+        }
+        if (url.startsWith("file:///android_asset/")) {
+            return true;
+        }
+        String want = originOf(url);
+        String have = trustedOrigin;
+        return want.length() > 0 && have != null && want.equals(have);
+    }
+
+    /** 页面切换时决定挂不挂原生桥。 */
+    public void syncBridgeFor(String url) {
+        boolean trust = isTrustedUrl(url);
+        try {
+            if (trust && !bridgeAttached) {
+                web.addJavascriptInterface(bridge, "PMBridge");
+                bridgeAttached = true;
+                Log.i("PM", "PMBridge 挂载 " + url);
+            } else if (!trust && bridgeAttached) {
+                web.removeJavascriptInterface("PMBridge");
+                bridgeAttached = false;
+                Log.i("PM", "PMBridge 摘除 " + url);
+            }
+        } catch (Exception exc) {
+            Log.w("PM", "挂桥失败: " + exc);
+        }
+    }
+
+    /** 被拦下的跳转：日志 + 屏幕提示（这个回调本来就在 UI 线程上）。 */
+    public void onBlockedNavigation(String url) {
+        Log.w("PM", "拦下不受信任的跳转: " + url);
+        try {
+            android.widget.Toast.makeText(this, "已拦截跳转到陌生地址",
+                    android.widget.Toast.LENGTH_SHORT).show();
+        } catch (Exception ignored) {
+        }
     }
 
     // ---- 网络探测 --------------------------------------------------------
@@ -139,7 +234,7 @@ public class MainActivity extends Activity {
             url = url + "&lan=" + android.net.Uri.encode(lan);
         }
         Log.i("PM", "loadUrl " + url);
-        web.loadUrl(url);
+        loadTrusted(url);
         applyFullscreen();
         if (hostPort.startsWith("127.0.0.1")) {
             // 走数据线时，后台顺便学一下 Wi-Fi 地址，设置面板里就能看到
@@ -302,7 +397,7 @@ public class MainActivity extends Activity {
         if (lan != null) {
             page = page + "?lan=" + android.net.Uri.encode(lan);
         }
-        web.loadUrl(page);
+        loadTrusted(page);
         final String preset = host;
         web.postDelayed(new AssetPreset(this, preset), 800);
     }

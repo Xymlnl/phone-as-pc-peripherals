@@ -47,7 +47,8 @@ import usb as usbmod  # noqa: E402
 import vdd  # noqa: E402
 import audio as audiomod  # noqa: E402
 import gamepad as padmod  # noqa: E402
-import wsproto  # noqa: E402
+import wsproto
+import auth as authmod  # noqa: E402
 
 # 抓屏后端：默认优先 Windows Graphics Capture（Win10 1903+），
 # 老系统（Win7/8/8.1）没有 WGC，自动换成 GDI。
@@ -385,9 +386,50 @@ class ViewerHandler(BaseHTTPRequestHandler):
                  ".webmanifest": "application/manifest+json; charset=utf-8"}
         self._send_file(full, types.get(ext, "application/octet-stream"))
 
+    # -- 鉴权 --------------------------------------------------------------
+    def _auth(self):
+        return getattr(self.app, "auth", None)
+
+    def _deny(self, why="需要配对"):
+        body = json.dumps({"ok": False, "error": why, "need_pair": True},
+                          ensure_ascii=False).encode("utf-8")
+        self.send_response(401)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _check_auth(self, path):
+        """/api/* 和 /ws 要令牌；页面、图标、证书、配对接口放行。"""
+        need = path.startswith("/api/") or path == "/ws"
+        if not need:
+            return True
+        au = self._auth()
+        if au is None or au.authorized(self):
+            return True
+        self._deny()
+        return False
+
     # -- routes ------------------------------------------------------------
     def do_GET(self):
         path = urlparse(self.path).path
+        if path == "/api/auth":
+            au = self._auth()
+            self._send_json({"ok": True, **(au.status(self) if au else
+                                            {"enabled": False, "authorized": True,
+                                             "need_pair": False})})
+            return
+        if path == "/api/paircode":
+            # 只给本机看（电脑上开浏览器/命令才能拿到），防止局域网里被人读走
+            au = self._auth()
+            if au is None or not au.is_local(self):
+                self._send_json({"ok": False, "error": "只允许本机查看"}, 403)
+                return
+            self._send_json({"ok": True, "enabled": au.enabled, "code": au.code})
+            return
+        if not self._check_auth(path):
+            return
         if path in ("/", "/index.html"):
             self._serve_static("index.html")
             return
@@ -451,6 +493,11 @@ class ViewerHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if path == "/api/pair":
+            self._handle_pair()
+            return
+        if not self._check_auth(path):
+            return
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length) if length else b"{}"
         try:
@@ -463,9 +510,56 @@ class ViewerHandler(BaseHTTPRequestHandler):
             return
         self._send_json({"ok": False, "error": "unknown endpoint"}, 404)
 
+    def _handle_pair(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(length) if length else b"{}"
+        try:
+            data = json.loads(raw.decode("utf-8") or "{}")
+        except Exception:
+            data = {}
+        au = self._auth()
+        if au is None or not au.enabled:
+            self._send_json({"ok": True, "enabled": False})
+            return
+        ip = self.client_address[0] if self.client_address else ""
+        name = (data.get("name") or "").strip()
+        if not name:
+            ua = (self.headers.get("User-Agent") or "")
+            if "iPhone" in ua or "iPad" in ua:
+                name = "iPhone/iPad"
+            elif "Android" in ua:
+                name = "安卓手机"
+            elif ua:
+                name = "电脑浏览器"
+            else:
+                name = "设备"
+        ok, token, err = au.pair(data.get("code", ""), name, ip)
+        if not ok:
+            self._send_json({"ok": False, "error": err}, 403)
+            return
+        body = {"ok": True, "token": token, "device": name}
+        if not token:
+            self._send_json(body)
+            return
+        # 十年有效；HttpOnly 防脚本偷，SameSite=Lax 够用（都是同源访问）
+        blob = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Set-Cookie",
+                         "%s=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax"
+                         % (authmod.COOKIE_NAME, token, 10 * 365 * 24 * 3600))
+        self.send_header("Content-Length", str(len(blob)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(blob)
+
     # -- websocket ---------------------------------------------------------
     def _handle_ws(self):
         self.close_connection = True
+        au = self._auth()
+        if au is not None and not au.authorized(self):
+            self._deny("需要配对后才能投屏")
+            return
         if not wsproto.handshake(self):
             return
         try:
@@ -496,7 +590,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
             pass
         app.hub.add_client()
         app.clients_active += 1
-        app.senders.add(send_json)
+        with app.senders_lock:
+            app.senders.add(send_json)
         writer_stop = threading.Event()
 
         def writer():
@@ -534,16 +629,26 @@ class ViewerHandler(BaseHTTPRequestHandler):
             traceback.print_exc()
         finally:
             writer_stop.set()
-            try:
-                if not app.senders:
-                    mouse.pointer_tuning.restore()
-                    app.pad.close()
-                    app.pad_sender = None
-            except Exception:
-                pass
+            # 先把"自己"从列表里摘掉，再判断还有没有别的连接——
+            # 顺序反了的话，只有一个连接时永远判不出"最后一个人走了"，
+            # 鼠标加速就还原不了、虚拟手柄也关不掉。
             app.hub.remove_client()
             app.clients_active = max(0, app.clients_active - 1)
-            app.senders.discard(send_json)
+            with app.senders_lock:
+                app.senders.discard(send_json)
+                last_gone = not app.senders
+            if last_gone:
+                try:
+                    mouse.pointer_tuning.restore()
+                except Exception:
+                    pass
+                try:
+                    if getattr(app, "pad", None) is not None:
+                        app.pad.close()
+                        app.pad_sender = None
+                except Exception:
+                    pass
+                log("[i] 最后一个客户端已断开，鼠标加速/虚拟手柄已还原")
             conn.closed = True
             try:
                 self.connection.close()
@@ -699,6 +804,7 @@ class App:
         self.clients_active = 0
         self.client_state = {}
         self.senders = set()
+        self.senders_lock = threading.Lock()
         self.lan_url = None
         self.input_count = 0
         self.input_last = None
@@ -845,6 +951,7 @@ class App:
             self.stopping.wait(5)
 
     https_port = 0
+    auth = None
 
     def stats(self):
         mon = self.controller.monitor()
@@ -865,6 +972,8 @@ class App:
             "client": self.client_state,
             "lan_url": self.lan_url,
             "https_port": self.https_port,
+            "auth": (self.auth.status() if getattr(self, "auth", None) else
+                     {"enabled": False}),
             "audio": self.audio.state(),
             "input": {"count": self.input_count, "last": self.input_last},
             "pad": self.pad.status(),
@@ -934,6 +1043,10 @@ def main(argv=None):
     parser.add_argument("--quality", type=int, default=60)
     parser.add_argument("--scale", type=float, default=1.0)
     parser.add_argument("--fps", type=int, default=30)
+    parser.add_argument("--no-auth", action="store_true",
+                        help="关掉配对鉴权（同一局域网里谁都能连，不建议）")
+    parser.add_argument("--pair-code", default="",
+                        help="固定配对码（默认每次启动随机生成 6 位）")
     parser.add_argument("--https", action="store_true",
                         help="额外开一个 HTTPS 端口（给 iPhone 用，麦克风/传感器需要 https）")
     parser.add_argument("--https-port", type=int, default=8789,
@@ -994,6 +1107,15 @@ def main(argv=None):
     except Exception:
         pass
 
+    # 配对鉴权（数据线/本机回环直接放行，局域网要配对）
+    try:
+        app.auth = authmod.Auth(os.path.join(BASE_DIR, ".auth"),
+                                enabled=not args.no_auth,
+                                fixed_code=args.pair_code or None)
+    except Exception as exc:
+        log("[!] 鉴权初始化失败，本次不启用:", exc)
+        app.auth = None
+
     lan_ips = usbmod.lan_addresses()
     if lan_ips:
         app.lan_url = "http://%s:%d/" % (lan_ips[0], args.port)
@@ -1023,6 +1145,14 @@ def main(argv=None):
     for addr in usbmod.lan_addresses():
         log("  局域网(Wi-Fi): http://%s:%d/" % (addr, args.port))
     log("  USB(数据线):   http://127.0.0.1:%d/  (adb reverse 自动完成)" % args.port)
+    if app.auth is not None and app.auth.enabled:
+        log("")
+        log("  * 配对码: %s   （手机第一次用 Wi-Fi 连接时要输这个）" % app.auth.code)
+        log("    数据线连接不用输；输错 6 次锁 1 分钟；换手机/清缓存要重新配")
+        log("    忘了可以双击「查看配对码.cmd」，或者重启一次（会重新生成）")
+        log("")
+    else:
+        log("  [!] 配对鉴权已关闭：同一局域网里的设备不用配对就能连")
 
     httpsd = None
     https_port = args.https_port

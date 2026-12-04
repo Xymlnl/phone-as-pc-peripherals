@@ -50,9 +50,22 @@ if exist "%~dp0scripts\watchdog.py" (
   )
 )
 
+rem ---------- 把配对码打出来（手机第一次用 Wi-Fi 连要输） ----------
+set "PAIR="
+for /f "delims=" %%p in ('powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\show_pair_code.ps1"') do set "PAIR=%%p"
+
+echo.
+if defined PAIR (
+  echo 配对码:  %PAIR%
+  echo 手机第一次用 Wi-Fi 连接时要输这 6 位数字；用数据线不用输。
+  echo 忘了可以再双击「查看配对码.cmd」。
+) else (
+  echo 服务还在启动中。稍等几秒，双击「查看配对码.cmd」就能看到配对码。
+)
+
 echo.
 echo 完成。现在用数据线把手机连到电脑即可：
 echo   - 手机会自动打开画面
-echo   - 用 Wi-Fi 的话，在手机浏览器打开 http://本机IP:8787/
+echo   - 用 Wi-Fi 的话，在手机浏览器打开 http://本机IP:8787/（第一次要输配对码）
 echo.
 pause

@@ -17,6 +17,35 @@ public class PageClient extends WebViewClient {
     }
 
     @Override
+    public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+        // 只有可信页面才挂原生桥，别的一律摘掉
+        activity.syncBridgeFor(url);
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public boolean shouldOverrideUrlLoading(WebView view, String url) {
+        if (activity.isTrustedUrl(url)) {
+            return false;
+        }
+        activity.onBlockedNavigation(url);
+        return true;
+    }
+
+    @Override
+    public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+        if (request == null || !request.isForMainFrame()) {
+            return false;
+        }
+        String url = request.getUrl() == null ? "" : request.getUrl().toString();
+        if (activity.isTrustedUrl(url)) {
+            return false;
+        }
+        activity.onBlockedNavigation(url);
+        return true;
+    }
+
+    @Override
     public void onPageFinished(WebView view, String url) {
         activity.onPageLoaded(url);
     }

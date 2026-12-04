@@ -70,6 +70,8 @@ class VirtualPad:
             "lt": 0.0, "rt": 0.0,
         }
         self.dirty = True
+        self._dirty = threading.Event()
+        self._dirty.set()
         self.error = None
         self.rumble = [0.0, 0.0]
 
@@ -125,6 +127,9 @@ class VirtualPad:
             self._push()
         except Exception:
             pass
+        if self.thread is not None and self.thread.is_alive():
+            return True          # 上一次的推送线程还活着，别起第二个
+        self.running = True
         self.thread = threading.Thread(target=self._loop, daemon=True, name="pad-loop")
         self.thread.start()
         _log("虚拟 Xbox 360 手柄已创建")
@@ -134,11 +139,16 @@ class VirtualPad:
         self.running = False
         t = self.thread
         self.thread = None
-        if t is not None:
+        # 如果是推送线程自己出错了走进来，join 自己会抛 RuntimeError
+        if t is not None and t is not threading.current_thread():
             try:
                 t.join(timeout=0.6)
             except Exception:
                 pass
+        self._teardown()
+
+    def _teardown(self):
+        """把驱动侧的手柄还回去（不 join 线程，谁调都安全）。"""
         with self.lock:
             pad = self.pad
             self.pad = None
@@ -153,6 +163,7 @@ class VirtualPad:
             except Exception:
                 pass
         self.rumble = [0.0, 0.0]
+        self.dirty = True
 
     # -- input -------------------------------------------------------------
     def apply(self, st: dict):
@@ -165,20 +176,36 @@ class VirtualPad:
             for key in ("lt", "rt"):
                 if key in st:
                     self.state[key] = max(0.0, min(1.0, float(st[key])))
-            self.dirty = True
+        self._mark_dirty()
+
+    def _mark_dirty(self):
+        self.dirty = True
+        self._dirty.set()
 
     def reset(self):
         with self.lock:
             self.state = {"buttons": {}, "lx": 0.0, "ly": 0.0, "rx": 0.0,
                           "ry": 0.0, "lt": 0.0, "rt": 0.0}
-            self.dirty = True
+        self._mark_dirty()
 
     def _loop(self):
-        while self.running:
-            if self.dirty:
-                self._push()
+        try:
+            while self.running:
+                self._dirty.wait(0.2)
+                # 顺序很关键：先清标志、再读状态推送。
+                # 旧写法（先推、后清）会在两步之间丢掉刚到的输入，
+                # 表现出来就是"松手了手柄还按着"。
+                self._dirty.clear()
+                if not self.running:
+                    break
                 self.dirty = False
-            time.sleep(0.008)
+                try:
+                    self._push()
+                except Exception as exc:
+                    _log("推送异常:", exc)
+                time.sleep(0.004)
+        finally:
+            self._teardown()
 
     def _push(self):
         with self.lock:
@@ -210,7 +237,9 @@ class VirtualPad:
         except Exception as exc:
             self.error = "更新手柄失败: %s" % exc
             _log("更新手柄失败:", exc)
-            self.close()
+            # 这里跑在手柄自己的线程上，直接 close() 会 join 自己；
+            # 只置标志，让 _loop 退出后由 finally 里的 _teardown 收尾。
+            self.running = False
 
 
 class RumbleNotify:

@@ -19,7 +19,37 @@ OUT = os.path.join(HERE, "out")
 # aapt2 is a C++ tool with ANSI paths only, so the actual work happens in an
 # ASCII-only directory and the result is copied back here.
 WORK = os.environ.get("APK_WORK_DIR", os.path.join(tempfile.gettempdir(), "apk-build"))
-JBR = os.environ.get("JAVA_HOME", r"C:\Program Files\Java\jdk-17")
+def _find_jdk():
+    """找一个能用的 JDK：环境变量优先，然后是常见安装位置。"""
+    cands = []
+    if os.environ.get("JAVA_HOME"):
+        cands.append(os.environ["JAVA_HOME"])
+    for base, subs in (
+            (r"C:\Program Files\Java", None),
+            (r"C:\Program Files\Eclipse Adoptium", None),
+            (r"C:\Program Files\Microsoft", None),
+            (r"C:\Program Files\JetBrains", "jbr"),
+            (r"C:\Program Files\Android\Android Studio", "jbr"),
+    ):
+        if not os.path.isdir(base):
+            continue
+        try:
+            for name in sorted(os.listdir(base), reverse=True):
+                full = os.path.join(base, name)
+                if not os.path.isdir(full):
+                    continue
+                if subs:
+                    full = os.path.join(full, subs)
+                cands.append(full)
+        except OSError:
+            pass
+    for c in cands:
+        if c and os.path.isfile(os.path.join(c, "bin", "javac.exe")):
+            return c
+    return r"C:\Program Files\Java\jdk-17"
+
+
+JBR = _find_jdk()
 
 ENV = os.environ.copy()
 ENV["JAVA_HOME"] = JBR
@@ -96,7 +126,7 @@ def main():
     assets = os.path.join(work_app, "assets")
     link_cmd = [aapt2, "link", "-o", base_apk, "-I", android_jar, "--manifest", manifest,
                 "--java", gen, "--min-sdk-version", "24", "--target-sdk-version", "26",
-                "--version-code", "1", "--version-name", "1.0", "--auto-add-overlay"]
+                "--auto-add-overlay"]
     if os.path.isdir(assets):
         link_cmd += ["-A", assets]
     link_cmd.append(res_zip)
