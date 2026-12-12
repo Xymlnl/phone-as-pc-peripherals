@@ -1,0 +1,36 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  offline:
+    name: 离线测试（协议 + 鉴权）
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        python-version: ["3.8", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 准备 Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: 版本信息
+        run: python -V
+
+      - name: WebSocket 协议健壮性
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python tests/test_wsproto.py
+
+      - name: 配对 / 令牌 / 限流
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python tests/test_auth.py

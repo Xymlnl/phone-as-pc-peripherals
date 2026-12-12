@@ -158,6 +158,19 @@ python -m venv .venv
 `android-build/build_apk.py` 只用 **build-tools（aapt2/d8/apksigner）+ android.jar + JDK**，
 不需要 Android Studio（脚本里会调用本机路径，按需修改开头的常量）。
 
+## 测试
+
+仓库里带两个**纯离线**测试，不碰硬件、不用装任何依赖，Python 3.8 也能跑：
+
+`ash
+python tests/test_wsproto.py     # WebSocket 协议健壮性（掩码/帧长/分片/控制帧/Origin）
+python tests/test_auth.py        # 配对鉴权（令牌/撤销/持久化/限流/回环放行）
+`
+
+CI 在 windows-latest 上跑 Python 3.8 和 3.12 两套（.github/workflows/tests.yml）。
+
+要真机、真服务的端到端脚本放在 dev/ 下不进仓库，清单见 [tests/README.md](tests/README.md)。
+
 ## 依赖
 
 - Python: `windows-capture`, `Pillow`, `numpy`, `soundcard`, `vgamepad`
