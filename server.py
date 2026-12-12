@@ -20,6 +20,7 @@ import io
 import json
 import os
 import socket
+import ssl
 import base64
 import sys
 import threading
@@ -411,14 +412,75 @@ class ViewerHandler(BaseHTTPRequestHandler):
         self._deny()
         return False
 
+    # -- 请求体 ------------------------------------------------------------
+    MAX_BODY = 64 * 1024          # 一般接口上限
+    PAIR_MAX_BODY = 4 * 1024      # 配对接口只收一个小 JSON
+
+    def _is_https(self):
+        """这次请求是不是走的 HTTPS（HTTPS 时 self.connection 是 SSLSocket）。"""
+        try:
+            return isinstance(self.connection, ssl.SSLSocket)
+        except Exception:
+            return False
+
+    def _read_json_body(self, limit):
+        """读 JSON 请求体。超长 / 长度非法 / 读不全都直接回错误并返回 None。"""
+        raw_len = self.headers.get("Content-Length")
+        try:
+            length = int(raw_len) if raw_len else 0
+        except (TypeError, ValueError):
+            self._send_json({"ok": False, "error": "Content-Length 不合法"}, 400)
+            self.close_connection = True
+            return None
+        if length < 0 or length > limit:
+            self._send_json({"ok": False, "error": "请求体太大（上限 %d 字节）" % limit}, 413)
+            self.close_connection = True
+            return None
+        if not length:
+            return {}
+        try:
+            self.connection.settimeout(15.0)   # 别让人发一半就挂着占线程
+        except Exception:
+            pass
+        try:
+            raw = self.rfile.read(length)
+        except Exception:
+            self.close_connection = True
+            return None
+        finally:
+            try:
+                self.connection.settimeout(None)
+            except Exception:
+                pass
+        if not raw or len(raw) < length:
+            self.close_connection = True
+            return None
+        try:
+            data = json.loads(raw.decode("utf-8") or "{}")
+        except Exception:
+            return {}
+        return data if isinstance(data, dict) else {}
+
     # -- routes ------------------------------------------------------------
     def do_GET(self):
         path = urlparse(self.path).path
         if path == "/api/auth":
             au = self._auth()
-            self._send_json({"ok": True, **(au.status(self) if au else
-                                            {"enabled": False, "authorized": True,
-                                             "need_pair": False})})
+            if au is None:
+                self._send_json({"ok": True, "enabled": False, "authorized": True,
+                                 "need_pair": False})
+                return
+            st = au.status(self)
+            if not st.get("authorized"):
+                # 没配对的设备只给「要不要配对」这一件事。
+                # 已配对设备的名称 / IP / 创建时间 / 最后访问时间一律不下发。
+                self._send_json({"ok": True,
+                                 "enabled": bool(st.get("enabled", True)),
+                                 "authorized": False,
+                                 "need_pair": True,
+                                 "local": bool(st.get("local"))})
+                return
+            self._send_json({"ok": True, **st})
             return
         if path == "/api/paircode":
             # 只给本机看（电脑上开浏览器/命令才能拿到），防止局域网里被人读走
@@ -498,12 +560,9 @@ class ViewerHandler(BaseHTTPRequestHandler):
             return
         if not self._check_auth(path):
             return
-        length = int(self.headers.get("Content-Length") or 0)
-        raw = self.rfile.read(length) if length else b"{}"
-        try:
-            payload = json.loads(raw.decode("utf-8") or "{}")
-        except Exception:
-            payload = {}
+        payload = self._read_json_body(self.MAX_BODY)
+        if payload is None:
+            return
         if path == "/api/params":
             params = self.app.hub.set_params(payload.get("quality"), payload.get("scale"), payload.get("fps"))
             self._send_json({"ok": True, **params})
@@ -511,12 +570,9 @@ class ViewerHandler(BaseHTTPRequestHandler):
         self._send_json({"ok": False, "error": "unknown endpoint"}, 404)
 
     def _handle_pair(self):
-        length = int(self.headers.get("Content-Length") or 0)
-        raw = self.rfile.read(length) if length else b"{}"
-        try:
-            data = json.loads(raw.decode("utf-8") or "{}")
-        except Exception:
-            data = {}
+        data = self._read_json_body(self.PAIR_MAX_BODY)
+        if data is None:
+            return
         au = self._auth()
         if au is None or not au.enabled:
             self._send_json({"ok": True, "enabled": False})
@@ -541,13 +597,18 @@ class ViewerHandler(BaseHTTPRequestHandler):
         if not token:
             self._send_json(body)
             return
-        # 十年有效；HttpOnly 防脚本偷，SameSite=Lax 够用（都是同源访问）
+        # 十年有效；HttpOnly 防脚本偷，SameSite=Lax 够用（都是同源访问）。
+        # Secure：只有这次请求本身是 HTTPS 时才加。
+        # 默认走的是 http://电脑IP:8787，无条件加 Secure 的话浏览器根本不会再发这个
+        # Cookie，配对完当场掉线；等用户用 https://电脑IP:8789 再配对一次，令牌就带 Secure 了。
+        cookie = ("%s=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax"
+                  % (authmod.COOKIE_NAME, token, 10 * 365 * 24 * 3600))
+        if self._is_https():
+            cookie += "; Secure"
         blob = json.dumps(body, ensure_ascii=False).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Set-Cookie",
-                         "%s=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax"
-                         % (authmod.COOKIE_NAME, token, 10 * 365 * 24 * 3600))
+        self.send_header("Set-Cookie", cookie)
         self.send_header("Content-Length", str(len(blob)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
