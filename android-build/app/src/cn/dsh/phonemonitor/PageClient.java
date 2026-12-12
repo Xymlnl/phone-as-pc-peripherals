@@ -18,8 +18,10 @@ public class PageClient extends WebViewClient {
 
     @Override
     public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
-        // 只有可信页面才挂原生桥，别的一律摘掉
-        activity.syncBridgeFor(url);
+        // 挂/摘桥只在 loadTrusted() 和 onPageLoaded() 里做。
+        // onPageStarted 是异步派发的，url 可能还是上一次导航的；在这里摘桥会和正在跑的
+        // 页面抢 window.PMBridge（老设备上表现为"连上又掉"）。这里只记日志。
+        android.util.Log.i("PM", "page started: " + url);
     }
 
     @Override

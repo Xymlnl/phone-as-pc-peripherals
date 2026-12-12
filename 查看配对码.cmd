@@ -12,7 +12,10 @@ echo.
 set "PAIR="
 for /f "delims=" %%p in ('powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\show_pair_code.ps1"') do set "PAIR=%%p"
 
-if defined PAIR (
+if /i "%PAIR%"=="__OFF__" (
+  echo    配对鉴权现在是关掉的（启动时带了 --no-auth）。
+  echo    这种情况下局域网里任何设备都能直接连，不需要配对码。
+) else if defined PAIR (
   echo    当前配对码:  %PAIR%
   echo.
   echo   在手机的配对界面上输这 6 位数字就行。

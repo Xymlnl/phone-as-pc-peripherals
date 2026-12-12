@@ -1047,8 +1047,10 @@ def main(argv=None):
                         help="关掉配对鉴权（同一局域网里谁都能连，不建议）")
     parser.add_argument("--pair-code", default="",
                         help="固定配对码（默认每次启动随机生成 6 位）")
-    parser.add_argument("--https", action="store_true",
-                        help="额外开一个 HTTPS 端口（给 iPhone 用，麦克风/传感器需要 https）")
+    parser.add_argument("--https", action="store_true", default=True,
+                        help="额外开一个 HTTPS 端口（默认开；iPhone 的麦克风/传感器需要 https）")
+    parser.add_argument("--no-https", action="store_true",
+                        help="关掉 HTTPS 端口（只留 http）")
     parser.add_argument("--https-port", type=int, default=8789,
                         help="HTTPS 端口（默认 8789；被占用会自动往后找）")
     parser.add_argument("--capture", default="auto", choices=["auto", "wgc", "gdi"],
@@ -1123,7 +1125,7 @@ def main(argv=None):
     # HTTPS（给 iPhone / iPad 用：iOS 只在 https 下才给麦克风和传感器权限）
     https_ctx = None
     ca_path = None
-    if args.https:
+    if args.https and not args.no_https:
         try:
             import ssl
             import certs as certmod

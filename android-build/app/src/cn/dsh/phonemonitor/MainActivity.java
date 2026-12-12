@@ -336,13 +336,18 @@ public class MainActivity extends Activity {
             return;
         }
         saveUrl(url);
+        // 导航完成后再对齐一次桥：此时 url 是最终地址，不会和下一次导航抢。
+        syncBridgeFor(url);
         // WebView 加载失败也会回调 onPageFinished（显示系统错误页），
         // 所以用页面里的标记再确认一次，是真画面页才算连上。
+        // 关键：桥不在的时候不要抛 TypeError —— 抛了会被当成"不是画面页"，
+        // 然后重启 → 再抛 → 等待页和黑屏来回闪。
         try {
             web.evaluateJavascript(
-                    "if(window.__PM_VIEWER__){PMBridge.viewerReady();}else{PMBridge.viewerBad();}", null);
+                    "if(window.__PM_VIEWER__){if(window.PMBridge){PMBridge.viewerReady();}}"
+                            + "else if(window.PMBridge){PMBridge.viewerBad();}", null);
         } catch (Exception e) {
-            onViewerChecked(url, false);
+            Log.w("PM", "evaluateJavascript failed: " + e);
         }
     }
 

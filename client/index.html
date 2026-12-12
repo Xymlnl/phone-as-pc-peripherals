@@ -57,6 +57,8 @@
     flex: 1 1 42%; background: #16232e; color: #cfe9ff; border: 1px solid #24384a;
     border-radius: 10px; padding: 10px 8px; font-size: 13px;
   }
+  #panel .btns button.on { background: #1264a8; border-color: #45a8ff; color: #fff; font-weight: 600; }
+  #panel .fit-tip { margin: -8px 0 14px; font-size: 11.5px; line-height: 1.65; color: #7fa8bf; }
   #panel .mono { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; color: #7fa8bf; line-height: 1.7; word-break: break-all; }
   #overlay {
     position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center;
@@ -410,6 +412,16 @@
     <button id="btn-ori-portrait">竖屏</button>
     <button id="btn-ori-landscape">横屏</button>
   </div>
+  <div class="btns" id="fit-btns">
+    <button data-fit="auto" class="on">画面：自动</button>
+    <button data-fit="fit">完整</button>
+    <button data-fit="fill">铺满</button>
+    <button data-fit="stretch">拉伸</button>
+  </div>
+  <div class="fit-tip">
+    电脑画面和手机屏幕比例不一样就会有黑边。<b>铺满</b>会等比放大到满屏、裁掉一点边缘（不变形，推荐）；
+    <b>完整</b>保留全部内容；<b>拉伸</b>会变形。默认「自动」：黑边明显时自动铺满，差别太大时才保留黑边。
+  </div>
   <div class="row">
     <label>画质 <span id="v-quality">60</span></label>
     <input id="s-quality" type="range" min="20" max="90" step="5" value="60">
@@ -597,9 +609,14 @@
   "use strict";
 
   window.__PM_VIEWER__ = 1;
+  window.__PM_CANVAS_OK__ = 1;
 
   var canvas = document.getElementById("screen");
-  var ctx = canvas.getContext("2d", { alpha: false, desynchronized: true });
+  // 老内核不认识 { desynchronized }，有的还会直接返回 null；两级兜底
+  var ctx = null;
+  try { ctx = canvas.getContext("2d", { alpha: false, desynchronized: true }); } catch (e) {}
+  if (!ctx) { try { ctx = canvas.getContext("2d"); } catch (e2) {} }
+  if (!ctx) { window.__PM_CANVAS_OK__ = 0; }
   var hud = document.getElementById("hud");
   var overlay = document.getElementById("overlay");
   var ovText = document.getElementById("ov-text");
@@ -627,33 +644,91 @@
     dpr: Math.min(window.devicePixelRatio || 1, 2),
     hideTimer: null,
     wakeLock: null,
+    fitMode: "auto",
+    fitApplied: "fit",
     server: {}
   };
 
+  // 显示方式记在本机，下次打开还是这个
+  (function loadFitMode() {
+    try {
+      var v = localStorage.getItem("pmFitMode");
+      if (v === "auto" || v === "fit" || v === "fill" || v === "stretch") {
+        state.fitMode = v;
+      }
+    } catch (e) {}
+  })();
+
   // ---------------------------------------------------------------- canvas
-  function resize() {
+  // 画布尺寸和窗口对齐；返回是否真的改了
+  function syncCanvasSize() {
     var w = window.innerWidth, h = window.innerHeight;
-    canvas.style.width = w + "px";
-    canvas.style.height = h + "px";
-    canvas.width = Math.round(w * state.dpr);
-    canvas.height = Math.round(h * state.dpr);
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var cw = Math.round(w * dpr), ch = Math.round(h * dpr);
+    var changed = (canvas.width !== cw || canvas.height !== ch);
+    if (changed) {
+      canvas.style.width = w + "px";
+      canvas.style.height = h + "px";
+      canvas.width = cw;
+      canvas.height = ch;
+      state.dpr = dpr;
+    }
+    return changed;
+  }
+
+  function resize() {
+    syncCanvasSize();
     render();
   }
+
+  // 旋转之后某些内核的 innerWidth/innerHeight 会晚一拍才更新，
+  // 只校准一次不够，多补几次（画布尺寸不对 = 画面缩在中间一大块黑边）
+  function resizeSoon() {
+    resize();
+    setTimeout(resize, 120);
+    setTimeout(resize, 350);
+    setTimeout(resize, 700);
+    setTimeout(resize, 1300);
+  }
+
   window.addEventListener("resize", resize);
-  window.addEventListener("orientationchange", function () { setTimeout(resize, 250); });
+  window.addEventListener("orientationchange", resizeSoon);
+
+  // 实际用哪种显示方式：auto 时按黑边面积决定
+  function effectiveFit(cw, ch, iw, ih) {
+    var mode = state.fitMode || "auto";
+    if (mode !== "auto") return mode;
+    var sc = Math.min(cw / iw, ch / ih);
+    var waste = 1 - (iw * sc * ih * sc) / Math.max(1, cw * ch);
+    // 黑边面积不到三分之一 → 裁掉那点边铺满；再大就说明比例差太多，保留完整画面
+    return waste <= 0.32 ? "fill" : "fit";
+  }
+
+  function fitRect(iw, ih) {
+    var cw = canvas.width, ch = canvas.height;
+    var mode = effectiveFit(cw, ch, iw, ih);
+    if (mode === "stretch") {
+      return { x: 0, y: 0, w: cw, h: ch, mode: mode };
+    }
+    var sc = (mode === "fill") ? Math.max(cw / iw, ch / ih) : Math.min(cw / iw, ch / ih);
+    var dw = Math.round(iw * sc), dh = Math.round(ih * sc);
+    return { x: Math.round((cw - dw) / 2), y: Math.round((ch - dh) / 2), w: dw, h: dh, mode: mode };
+  }
 
   function render() {
+    if (!ctx) return;
+    syncCanvasSize();          // 事件没来也不怕，这里会自己纠正
     var cw = canvas.width, ch = canvas.height;
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, cw, ch);
     if (!state.bmp) return;
     var iw = state.bmp.width, ih = state.bmp.height;
-    var scale = Math.min(cw / iw, ch / ih);
-    var dw = Math.round(iw * scale), dh = Math.round(ih * scale);
-    var dx = Math.round((cw - dw) / 2), dy = Math.round((ch - dh) / 2);
+    var r = fitRect(iw, ih);
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(state.bmp, dx, dy, dw, dh);
-    state.draw = { x: dx, y: dy, w: dw, h: dh };
+    ctx.drawImage(state.bmp, r.x, r.y, r.w, r.h);
+    // 触摸坐标映射用的就是这个矩形，铺满时 x/y 可能是负数、w/h 超出屏幕，公式照样对
+    state.draw = { x: r.x, y: r.y, w: r.w, h: r.h };
+    state.fitApplied = r.mode;
   }
 
   function showFrame(blob) {
@@ -671,15 +746,20 @@
 
   var objectUrl = null;
   function fallbackImage(blob) {
-    if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null; }
-    objectUrl = URL.createObjectURL(blob);
+    // 注意：不能先 revoke 再加载 —— 上一张图可能还在渲染，30fps 下会表现为画面卡死。
+    // 做法：新图 onload 之后再回收旧的 URL。
+    var url = URL.createObjectURL(blob);
     var img = new Image();
     img.onload = function () {
+      var old = objectUrl;
+      objectUrl = url;
       state.bmp = img;
       state.imgW = img.naturalWidth; state.imgH = img.naturalHeight;
       render();
+      if (old) { try { URL.revokeObjectURL(old); } catch (e) {} }
     };
-    img.src = objectUrl;
+    img.onerror = function () { try { URL.revokeObjectURL(url); } catch (e) {} };
+    img.src = url;
   }
 
   // ---------------------------------------------------------------- socket
@@ -825,7 +905,12 @@
         state.server.quality = msg.quality; state.server.scale = msg.scale; state.server.fps = msg.fps;
         syncPanel(msg.quality, msg.scale, msg.fps, false);
       } else if (msg.t === "stats") {
-        state.server = Object.assign(state.server || {}, msg);
+        // 不用 Object.assign（Chrome 45+），老内核上手写合并
+        var srv = state.server || {};
+        for (var sk in msg) {
+          if (Object.prototype.hasOwnProperty.call(msg, sk)) srv[sk] = msg[sk];
+        }
+        state.server = srv;
         renderInfo();
       } else if (msg.t === "pong") {
         // latency = now - ts（WebSocket 往返）
@@ -1116,33 +1201,67 @@
     if (s.frames != null) lines.push("已推送帧: " + s.frames);
     if (s.rect) lines.push("桌面位置: " + s.rect.join(","));
     if (state.kbps) lines.push("当前码率: " + state.kbps + " KB/s · " + state.fps + " fps");
+    var fitName = { auto: "自动", fit: "完整", fill: "铺满", stretch: "拉伸" };
+    var applied = { fit: "完整", fill: "铺满", stretch: "拉伸" };
+    lines.push("画面显示: " + (fitName[state.fitMode] || "自动") +
+               "（实际 " + (applied[state.fitApplied] || "完整") + "）");
     infoEl.textContent = lines.join("\n");
   }
   setInterval(renderInfo, 1500);
 
   // ------------------------------------------------------------- fullscreen
   var waked = false;
-  async function enterFullscreen() {
-    overlay.classList.add("hidden");
+
+  // 全屏：老内核（Chrome 43~70）只有带前缀的版本，而且 requestFullscreen 不一定返回 Promise
+  function fullscreenElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement ||
+           document.mozFullScreenElement || null;
+  }
+  function requestFullscreenCompat(el) {
+    var req = el.requestFullscreen || el.webkitRequestFullscreen ||
+              el.mozRequestFullScreen || el.msRequestFullscreen;
+    if (!req) return;
     try {
-      if (document.documentElement.requestFullscreen) {
-        await document.documentElement.requestFullscreen({ navigationUI: "hide" });
-      }
+      var p = req.call(el);
+      if (p && p.catch) p.catch(function () {});
     } catch (e) {}
+  }
+  function exitFullscreenCompat() {
+    var ex = document.exitFullscreen || document.webkitExitFullscreen ||
+             document.mozCancelFullScreen || document.msExitFullscreen;
+    if (!ex) return;
+    try {
+      var p = ex.call(document);
+      if (p && p.catch) p.catch(function () {});
+    } catch (e) {}
+  }
+
+  function enterFullscreen() {
+    overlay.classList.add("hidden");
+    requestFullscreenCompat(document.documentElement);
     try {
       if (screen.orientation && screen.orientation.lock) {
-        await screen.orientation.lock("landscape");
+        var q = screen.orientation.lock("landscape");
+        if (q && q.catch) q.catch(function () {});
       }
     } catch (e) {}
     requestWakeLock();
     setTimeout(resize, 350);
   }
-  async function requestWakeLock() {
+
+  function requestWakeLock() {
     try {
-      if ("wakeLock" in navigator && !state.wakeLock) {
-        state.wakeLock = await navigator.wakeLock.request("screen");
-        state.wakeLock.addEventListener("release", function () { state.wakeLock = null; });
-        waked = true;
+      if (navigator.wakeLock && navigator.wakeLock.request && !state.wakeLock) {
+        var p = navigator.wakeLock.request("screen");
+        if (p && p.then) {
+          p.then(function (lock) {
+            state.wakeLock = lock;
+            try {
+              lock.addEventListener("release", function () { state.wakeLock = null; });
+            } catch (e) {}
+            waked = true;
+          }).catch(function () {});
+        }
       }
     } catch (e) {}
   }
@@ -1160,8 +1279,8 @@
     hideHudSoon();
   });
   document.getElementById("btn-full").addEventListener("click", function () {
-    if (document.fullscreenElement) {
-      document.exitFullscreen();
+    if (fullscreenElement()) {
+      exitFullscreenCompat();
       try { screen.orientation.unlock(); } catch (e) {}
     } else {
       enterFullscreen();
@@ -2283,6 +2402,35 @@
         });
       })(id, map[id]);
     }
+  })();
+
+  // ---- 画面显示方式按钮 ----
+  (function bindFit() {
+    var wrap = document.getElementById("fit-btns");
+    if (!wrap) return;
+
+    function sync() {
+      var btns = wrap.getElementsByTagName("button");
+      for (var i = 0; i < btns.length; i++) {
+        var v = btns[i].getAttribute("data-fit");
+        btns[i].className = (v === (state.fitMode || "auto")) ? "on" : "";
+      }
+    }
+
+    wrap.addEventListener("click", function (ev) {
+      var t = ev.target;
+      while (t && t !== wrap && t.tagName !== "BUTTON") { t = t.parentNode; }
+      if (!t || t === wrap) return;
+      var v = t.getAttribute("data-fit");
+      if (!v) return;
+      state.fitMode = v;
+      try { localStorage.setItem("pmFitMode", v); } catch (e) {}
+      sync();
+      render();          // 画面静止时也要立刻换过来
+      haptic(12);
+    });
+
+    sync();
   })();
 
   // 进入/离开手柄模式
