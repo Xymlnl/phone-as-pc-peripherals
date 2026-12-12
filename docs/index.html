@@ -207,10 +207,10 @@
           <h3>Windows</h3>
           <span class="badge ok">支持</span>
         </div>
-        <p class="meta">Windows 10 / 11（64 位）<b>推荐</b><br>Windows 7 SP1 / 8 / 8.1 也能跑<br>已内置 adb、手柄驱动，<b>免安装版还自带 Python</b></p>
-        <a class="btn" id="dl-win" href="https://github.com/Xymlnl/phone-as-pc-peripherals/releases/latest/download/PhoneMonitor-Portable.zip">⬇ 下载免安装版（自带 Python）</a>
-        <p class="note">解压 → 双击 <code>启动手机副屏.cmd</code> 就能用。<b>不用装 Python，不用联网下载依赖。</b></p>
-        <p class="alts"><a href="https://github.com/Xymlnl/phone-as-pc-peripherals/releases/latest/download/PhoneMonitor-Windows.zip">轻量包（约 5 MB，自己装了 Python 的用这个）</a></p>
+        <p class="meta">Windows 10 / 11（64 位）<b>推荐</b><br>Windows 7 SP1 / 8 / 8.1 也能跑<br>已内置 adb、手柄驱动，<b>还自带 Python</b></p>
+        <a class="btn" id="dl-win" href="https://github.com/Xymlnl/phone-as-pc-peripherals/releases/latest/download/PhoneMonitor-Setup.exe">⬇ 下载安装包（推荐）</a>
+        <p class="note">双击 exe → 选位置 → 装完桌面就有图标。<b>不用装 Python，不用联网下载依赖。</b></p>
+        <p class="alts">不想装、想绿色免安装？下 <a href="https://github.com/Xymlnl/phone-as-pc-peripherals/releases/latest/download/PhoneMonitor-Portable.zip">免安装版 zip（约 34 MB）</a>，解压双击 <code>启动手机副屏.cmd</code> 就能用。<br>电脑上已经有 Python 3.10+？下 <a href="https://github.com/Xymlnl/phone-as-pc-peripherals/releases/latest/download/PhoneMonitor-Windows.zip">轻量包（约 5 MB）</a>。</p>
         <details>
           <summary>老系统（Windows 7 / 8 / 8.1）能用吗？</summary>
           <div class="body">
@@ -218,7 +218,8 @@
             <ul>
               <li>抓屏用 <b>GDI</b>（老系统没有 Windows Graphics Capture），程序会自动切换，不用手动设</li>
               <li><b>只能镜像主屏</b>，扩展屏用不了 —— 虚拟显示器要 Win10 1903 以上</li>
-              <li>用 <b>免安装版</b>就行，里面自带 Python 3.8.10，不用自己装（3.9 以后不支持 Win7）</li>
+              <li>装 <b>安装包</b>或<b>免安装版</b>都行，里面自带 Python 3.8.10，不用自己装（3.9 以后不支持 Win7）</li>
+              <li>安装包本身需要 .NET Framework 4.5 以上（Win7 打过系统更新一般都有；没有就下免安装版 zip）</li>
               <li>老系统建议帧率 20、画质 50；手柄和声音取决于驱动，装不上也不影响投屏和操作</li>
             </ul>
             免安装版在 Win7 上跑的是 Python 3.8，所以<b>没有虚拟手柄</b>（手柄要 Python 3.9 以上）。
@@ -228,7 +229,9 @@
           <summary>包里有什么？</summary>
           <div class="body">
             主机服务（抓屏 / 输入注入 / 音频 / 虚拟手柄）、守护进程、手机端 APK、
-            Android Platform Tools（adb）、ViGEmBus 手柄驱动，以及一份快速开始说明。
+            Android Platform Tools（adb）、ViGEmBus 手柄驱动，以及一份快速开始说明。<br><br>
+            安装包默认装到 <code>%LOCALAPPDATA%\Programs\PhoneMonitor</code>（不需要管理员权限），
+            并建好开始菜单和桌面快捷方式，控制面板里能正常卸载。
           </div>
         </details>
       </div>

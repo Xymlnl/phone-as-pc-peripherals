@@ -24,8 +24,8 @@
 
 | 系统 | 能不能用 | 下载 |
 | --- | --- | --- |
-| **Windows 10 / 11（64 位）** | ✅ 支持 | **[⬇ 下载免安装版](https://github.com/Xymlnl/phone-as-pc-peripherals/releases/latest/download/PhoneMonitor-Portable.zip)**（约 34 MB，**自带 Python 和全部依赖，解压双击就能用**）<br>或者 [轻量包](https://github.com/Xymlnl/phone-as-pc-peripherals/releases/latest/download/PhoneMonitor-Windows.zip)（约 5.5 MB，需要自己先装 Python 3.10+） |
-| **Windows 7 SP1 / 8 / 8.1** | 🟡 能跑 | **用免安装版**（里面就是 Python 3.8.10，不用自己装）。抓屏自动改用 GDI，**只能镜像、不能扩展屏**；没有虚拟手柄；建议帧率 20、画质 50 |
+| **Windows 10 / 11（64 位）** | ✅ 支持 | **[⬇ 下载安装包](https://github.com/Xymlnl/phone-as-pc-peripherals/releases/latest/download/PhoneMonitor-Setup.exe)**（约 34 MB，**双击安装，自带 Python 和全部依赖**）<br>不想装？[免安装版 zip](https://github.com/Xymlnl/phone-as-pc-peripherals/releases/latest/download/PhoneMonitor-Portable.zip)（解压双击就能用）<br>电脑上已有 Python 3.10+？[轻量包](https://github.com/Xymlnl/phone-as-pc-peripherals/releases/latest/download/PhoneMonitor-Windows.zip)（约 5.5 MB） |
+| **Windows 7 SP1 / 8 / 8.1** | 🟡 能跑 | **安装包或免安装版都行**（里面就是 Python 3.8.10，不用自己装；安装包本身要 .NET Framework 4.5+，Win7 打过系统更新一般都有）。抓屏自动改用 GDI，**只能镜像、不能扩展屏**；没有虚拟手柄；建议帧率 20、画质 50 |
 | **macOS** | ❌ 暂不支持 | 主机端依赖 Windows 专有接口（Windows Graphics Capture 抓屏 / Win32 SendInput 输入注入 / WASAPI 声音回环 / ViGEmBus 虚拟手柄），macOS 版等于重写整个主机端，目前没做。 |
 
 ### 📱 手机端
