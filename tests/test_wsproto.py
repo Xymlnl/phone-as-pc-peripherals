@@ -154,19 +154,19 @@ check("PONG 已写回", b"abc" in p.conn.wfile.getvalue())
 p.close()
 
 print("== 9. Origin 校验 ==")
-ok = wsproto.origin_ok(FakeHandler({"Origin": "http://192.168.1.9:8787",
-                                    "Host": "192.168.1.9:8787"}))
+ok = wsproto.origin_ok(FakeHandler({"Origin": "http://192.0.2.9:8787",
+                                    "Host": "192.0.2.9:8787"}))
 check("同源 -> 放行", ok)
 bad = wsproto.origin_ok(FakeHandler({"Origin": "http://evil.example",
-                                     "Host": "192.168.1.9:8787"}))
+                                     "Host": "192.0.2.9:8787"}))
 check("跨站 Origin -> 拒绝", not bad)
-none = wsproto.origin_ok(FakeHandler({"Host": "192.168.1.9:8787"}))
+none = wsproto.origin_ok(FakeHandler({"Host": "192.0.2.9:8787"}))
 check("没有 Origin（原生客户端）-> 放行", none)
-ok2 = wsproto.origin_ok(FakeHandler({"Origin": "https://192.168.1.9:8789",
-                                     "Host": "192.168.1.9:8789"}))
+ok2 = wsproto.origin_ok(FakeHandler({"Origin": "https://192.0.2.9:8789",
+                                     "Host": "192.0.2.9:8789"}))
 check("https 同源 -> 放行", ok2)
-bad2 = wsproto.origin_ok(FakeHandler({"Origin": "https://192.168.1.9:8787",
-                                      "Host": "192.168.1.9:8789"}))
+bad2 = wsproto.origin_ok(FakeHandler({"Origin": "https://192.0.2.9:8787",
+                                      "Host": "192.0.2.9:8789"}))
 check("端口不同 -> 拒绝", not bad2)
 
 print("== 10. 握手版本校验 ==")

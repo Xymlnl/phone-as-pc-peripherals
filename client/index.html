@@ -422,17 +422,33 @@
     电脑画面和手机屏幕比例不一样就会有黑边。<b>铺满</b>会等比放大到满屏、裁掉一点边缘（不变形，推荐）；
     <b>完整</b>保留全部内容；<b>拉伸</b>会变形。默认「自动」：黑边明显时自动铺满，差别太大时才保留黑边。
   </div>
-  <div class="row">
-    <label>画质 <span id="v-quality">60</span></label>
-    <input id="s-quality" type="range" min="20" max="90" step="5" value="60">
+  <div class="row" style="margin-bottom:6px">
+    <label>分辨率 <span id="v-height">原始</span></label>
+  </div>
+  <div class="btns" id="height-btns" style="margin-bottom:10px">
+    <button data-h="0" class="on">原始</button>
+    <button data-h="720">720P</button>
+    <button data-h="1080">1080P</button>
+    <button data-h="1440">2K</button>
+    <button data-h="1600">2.5K</button>
   </div>
   <div class="row">
-    <label>分辨率比例 <span id="v-scale">100%</span></label>
+    <label>画质 <span id="v-quality">60</span></label>
+    <input id="s-quality" type="range" min="20" max="95" step="1" value="60">
+  </div>
+  <div class="btns" id="quality-btns" style="margin:-6px 0 12px">
+    <button data-q="45">省流</button>
+    <button data-q="60" class="on">标准</button>
+    <button data-q="78">高清</button>
+    <button data-q="90">超清</button>
+  </div>
+  <div class="row">
+    <label>分辨率比例 <span id="v-scale">100%</span> <small style="color:#7fa8bf">（仅「原始」时生效）</small></label>
     <input id="s-scale" type="range" min="40" max="100" step="5" value="100">
   </div>
   <div class="row">
-    <label>目标帧率 <span id="v-fps">30</span></label>
-    <input id="s-fps" type="range" min="10" max="60" step="5" value="30">
+    <label>目标帧率 <span id="v-fps">30</span> <small style="color:#7fa8bf">（0=不限，实际受电脑抓屏和网络限制）</small></label>
+    <input id="s-fps" type="range" min="0" max="168" step="1" value="30">
   </div>
   <div class="row mono" id="info">—</div>
 </div>
@@ -646,6 +662,7 @@
     wakeLock: null,
     fitMode: "auto",
     fitApplied: "fit",
+    targetH: 0,
     server: {}
   };
 
@@ -899,11 +916,13 @@
       try { msg = JSON.parse(ev.data); } catch (e) { return; }
       if (msg.t === "hello") {
         state.server = msg;
+        if (msg.height != null) syncPanel(null, null, null, msg.height);
         setStatus(true, "已连接 " + msg.w + "×" + msg.h);
         ovText.textContent = "已连接主机（" + (msg.mode === "mirror" ? "镜像模式" : "扩展屏") + "）";
       } else if (msg.t === "params") {
-        state.server.quality = msg.quality; state.server.scale = msg.scale; state.server.fps = msg.fps;
-        syncPanel(msg.quality, msg.scale, msg.fps, false);
+        state.server.quality = msg.quality; state.server.scale = msg.scale;
+        state.server.fps = msg.fps; state.server.height = msg.height;
+        syncPanel(msg.quality, msg.scale, msg.fps, msg.height, false);
       } else if (msg.t === "stats") {
         // 不用 Object.assign（Chrome 45+），老内核上手写合并
         var srv = state.server || {};
@@ -1144,10 +1163,45 @@
     panel.classList.remove("open");
   });
 
-  function syncPanel(quality, scale, fps, notify) {
-    if (quality != null) { document.getElementById("s-quality").value = quality; document.getElementById("v-quality").textContent = quality; }
-    if (scale != null) { document.getElementById("s-scale").value = Math.round(scale * 100); document.getElementById("v-scale").textContent = Math.round(scale * 100) + "%"; }
-    if (fps != null) { document.getElementById("s-fps").value = fps; document.getElementById("v-fps").textContent = fps; }
+  function fpsLabel(v) {
+    return (v === 0) ? "不限" : v;
+  }
+  function heightLabel(h) {
+    var map = { 0: "原始", 720: "720P", 1080: "1080P", 1440: "2K", 1600: "2.5K", 2160: "4K" };
+    return map[h] || (h + "P");
+  }
+
+  function syncPanel(quality, scale, fps, height, notify) {
+    if (quality != null) {
+      document.getElementById("s-quality").value = quality;
+      document.getElementById("v-quality").textContent = quality;
+      syncBtnGroup("quality-btns", "data-q", quality);
+    }
+    if (scale != null) {
+      document.getElementById("s-scale").value = Math.round(scale * 100);
+      document.getElementById("v-scale").textContent = Math.round(scale * 100) + "%";
+    }
+    if (fps != null) {
+      document.getElementById("s-fps").value = fps;
+      document.getElementById("v-fps").textContent = fpsLabel(fps);
+    }
+    if (height != null) {
+      state.targetH = height;
+      document.getElementById("v-height").textContent = heightLabel(height);
+      syncBtnGroup("height-btns", "data-h", height);
+      document.getElementById("s-scale").disabled = (height > 0);
+    }
+  }
+
+  // 把某一组按钮里 value 相符的那个点亮
+  function syncBtnGroup(wrapId, attr, value) {
+    var wrap = document.getElementById(wrapId);
+    if (!wrap) return;
+    var btns = wrap.getElementsByTagName("button");
+    for (var i = 0; i < btns.length; i++) {
+      var v = btns[i].getAttribute(attr);
+      btns[i].className = (v !== null && parseInt(v, 10) === parseInt(value, 10)) ? "on" : "";
+    }
   }
   var debounce = {};
   function onChange(key, build) {
@@ -1170,10 +1224,40 @@
     debounce.s = setTimeout(function () { send({ t: "scale", v: parseInt(e.target.value, 10) / 100 }); }, 200);
   });
   document.getElementById("s-fps").addEventListener("input", function (e) {
-    document.getElementById("v-fps").textContent = e.target.value;
+    var v = parseInt(e.target.value, 10);
+    document.getElementById("v-fps").textContent = fpsLabel(v);
     if (!panel.classList.contains("open")) return;
     clearTimeout(debounce.f);
-    debounce.f = setTimeout(function () { send({ t: "fps", v: parseInt(e.target.value, 10) }); }, 200);
+    debounce.f = setTimeout(function () { send({ t: "fps", v: v }); }, 200);
+  });
+
+  // 分辨率档位
+  document.getElementById("height-btns").addEventListener("click", function (ev) {
+    var t = ev.target;
+    var wrap = this;
+    while (t && t !== wrap && t.tagName !== "BUTTON") { t = t.parentNode; }
+    if (!t || t === wrap) return;
+    var h = parseInt(t.getAttribute("data-h"), 10);
+    if (isNaN(h)) return;
+    send({ t: "height", v: h });
+    syncBtnGroup("height-btns", "data-h", h);
+    state.targetH = h;
+    document.getElementById("v-height").textContent = heightLabel(h);
+    document.getElementById("s-scale").disabled = (h > 0);
+  });
+
+  // 画质预设
+  document.getElementById("quality-btns").addEventListener("click", function (ev) {
+    var t = ev.target;
+    var wrap = this;
+    while (t && t !== wrap && t.tagName !== "BUTTON") { t = t.parentNode; }
+    if (!t || t === wrap) return;
+    var q = parseInt(t.getAttribute("data-q"), 10);
+    if (isNaN(q)) return;
+    send({ t: "quality", v: q });
+    syncBtnGroup("quality-btns", "data-q", q);
+    document.getElementById("s-quality").value = q;
+    document.getElementById("v-quality").textContent = q;
   });
   document.getElementById("btn-redraw").addEventListener("click", function () { send({ t: "redraw" }); });
   document.getElementById("btn-mirror").addEventListener("click", function () {
@@ -1197,6 +1281,10 @@
     }
     lines.push("当前连接: " + (isUsb ? "数据线 (USB)" : "Wi-Fi") + " · " + location.host);
     if (s.w) lines.push("屏幕: " + s.w + "×" + s.h + (s.mode ? " · " + (s.mode === "mirror" ? "镜像" : "扩展") : ""));
+    if (s.height_steps && s.height != null) {
+      var out = s.height > 0 ? heightLabel(s.height) : (Math.round((s.scale || 1) * 100) + "%");
+      lines.push("输出: " + out + " · 目标 " + fpsLabel(s.fps) + " fps");
+    }
     if (s.encode_ms != null) lines.push("编码耗时: " + s.encode_ms + " ms");
     if (s.frames != null) lines.push("已推送帧: " + s.frames);
     if (s.rect) lines.push("桌面位置: " + s.rect.join(","));

@@ -143,12 +143,22 @@ class DisplayController:
 # frame hub: one capture thread, JPEG encoding on demand
 # --------------------------------------------------------------------------
 class FrameHub(threading.Thread):
-    def __init__(self, controller: DisplayController, quality=60, scale=1.0, fps=30):
+    # 帧率上限：留到 168（165Hz/144Hz 屏才追得动），0 表示不限速跟抓屏走
+    FPS_MAX = 168
+    # 固定输出高度档位；0 表示用原始分辨率（此时 scale 才有意义）
+    HEIGHT_STEPS = (0, 480, 720, 1080, 1440, 1600, 2160)
+
+    def __init__(self, controller: DisplayController, quality=60, scale=1.0, fps=30,
+                 target_h=0):
         super().__init__(daemon=True, name="frame-hub")
         self.controller = controller
         self.quality = quality
         self.scale = scale
         self.fps = fps
+        # 目标输出高度（0 = 原始分辨率，走 scale 百分比）
+        self.target_h = int(target_h or 0)
+        # 抓屏采样率要跟目标帧率对齐，否则抓屏只有默认 30fps，设多大都没用
+        self._sync_capture_fps()
         self.stop_flag = threading.Event()
         self.cond = threading.Condition()
         self.enc_lock = threading.Lock()
@@ -288,7 +298,12 @@ class FrameHub(threading.Thread):
     def _encode(self, arr, w, h):
         t0 = time.perf_counter()
         img = Image.frombuffer("RGB", (w, h), arr, "raw", "BGRX", 0, 1)
-        if self.scale < 0.999:
+        th = int(self.target_h or 0)
+        if th > 0 and th != h:
+            # 按目标高度等比缩放（可能缩小也可能放大，2K/2.5K 屏才追得动放大）
+            ratio = th / float(h)
+            img = img.resize((max(2, int(round(w * ratio))), max(2, th)), Image.BILINEAR)
+        elif th <= 0 and self.scale < 0.999:
             img = img.resize((max(2, int(w * self.scale)), max(2, int(h * self.scale))),
                              Image.BILINEAR)
         buf = io.BytesIO()
@@ -309,15 +324,35 @@ class FrameHub(threading.Thread):
         with self.cond:
             self.clients = max(0, self.clients - 1)
 
-    def set_params(self, quality=None, scale=None, fps=None):
+    def _sync_capture_fps(self):
+        """把目标帧率同步给抓屏线程；0（不限）就让它尽量快。"""
+        try:
+            # 不限（0）时给 120 而不是无限：GDI 抓屏再快也没用，只会空转吃 CPU
+            want = self.fps if self.fps > 0 else 120.0
+            self.capture.fps = max(1.0, min(240.0, float(want)))
+        except Exception:
+            pass
+
+    def set_params(self, quality=None, scale=None, fps=None, target_h=None):
         with self.cond:
             if quality is not None:
                 self.quality = max(20, min(95, int(quality)))
             if scale is not None:
                 self.scale = max(0.25, min(1.0, float(scale)))
             if fps is not None:
-                self.fps = max(1, min(60, int(fps)))
-            return {"quality": self.quality, "scale": self.scale, "fps": self.fps}
+                # 0 是合法值：表示不限速，能抓多快推多快
+                self.fps = max(0, min(self.FPS_MAX, int(fps)))
+                self._sync_capture_fps()
+            if target_h is not None:
+                th = int(target_h)
+                # 只接受 0 或者合理档位，防止传个离谱的值把内存吃爆
+                if th < 0:
+                    th = 0
+                if th > 0:
+                    th = max(360, min(2400, th))
+                self.target_h = th
+            return {"quality": self.quality, "scale": self.scale,
+                    "fps": self.fps, "height": self.target_h}
 
     def wait_jpeg(self, since_id, timeout=0.5):
         deadline = time.time() + timeout
@@ -564,7 +599,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
         if payload is None:
             return
         if path == "/api/params":
-            params = self.app.hub.set_params(payload.get("quality"), payload.get("scale"), payload.get("fps"))
+            params = self.app.hub.set_params(payload.get("quality"), payload.get("scale"),
+                                             payload.get("fps"), payload.get("height"))
             self._send_json({"ok": True, **params})
             return
         self._send_json({"ok": False, "error": "unknown endpoint"}, 404)
@@ -644,6 +680,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
         send_json({"t": "hello", "w": mon["rect"][2], "h": mon["rect"][3],
                    "mode": app.controller.mode, "device": mon["device"],
                    "quality": app.hub.quality, "scale": app.hub.scale, "fps": app.hub.fps,
+                   "height": app.hub.target_h,
+                   "fps_max": app.hub.FPS_MAX, "height_steps": list(app.hub.HEIGHT_STEPS),
                    "host": app.host_name})
         try:
             mouse.pointer_tuning.restore()
@@ -835,6 +873,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
         elif kind == "scale":
             send_json({"t": "params", **app.hub.set_params(None, ev.get("v"), None)})
             app.hub.encode_latest()
+        elif kind == "height":
+            send_json({"t": "params", **app.hub.set_params(None, None, None, ev.get("v"))})
         elif kind == "fps":
             send_json({"t": "params", **app.hub.set_params(None, None, ev.get("v"))})
         elif kind == "stats":
@@ -900,6 +940,7 @@ class App:
         """Recreate the virtual monitor + capture if it vanished."""
         old = self.hub
         quality, scale, fps = old.quality, old.scale, old.fps
+        target_h = old.target_h
         try:
             old.stop()
         except Exception:
@@ -910,7 +951,8 @@ class App:
             pass
         time.sleep(0.8)
         self.controller.start()
-        self.hub = FrameHub(self.controller, quality=quality, scale=scale, fps=fps)
+        self.hub = FrameHub(self.controller, quality=quality, scale=scale, fps=fps,
+                            target_h=target_h)
         self.hub.start()
         try:
             self.input.set_rect(self.controller.monitor()["rect"])
@@ -923,6 +965,7 @@ class App:
         if mode not in ("extend", "mirror") or mode == self.controller.mode:
             return False
         quality, scale, fps = self.hub.quality, self.hub.scale, self.hub.fps
+        target_h = self.hub.target_h
         try:
             self.hub.stop()
         except Exception:
@@ -934,7 +977,8 @@ class App:
         time.sleep(0.6)
         self.controller = DisplayController(mode, getattr(self.controller, "position", "right"))
         self.controller.start()
-        self.hub = FrameHub(self.controller, quality=quality, scale=scale, fps=fps)
+        self.hub = FrameHub(self.controller, quality=quality, scale=scale, fps=fps,
+                            target_h=target_h)
         self.hub.start()
         try:
             self.input.set_rect(self.controller.monitor()["rect"])
@@ -944,7 +988,10 @@ class App:
         mon = self.controller.monitor()
         self.broadcast({"t": "hello", "w": mon["rect"][2], "h": mon["rect"][3],
                         "mode": self.controller.mode, "device": mon["device"],
-                        "quality": self.hub.quality, "scale": self.hub.scale, "fps": self.hub.fps})
+                        "quality": self.hub.quality, "scale": self.hub.scale,
+                        "fps": self.hub.fps, "height": self.hub.target_h,
+                        "fps_max": self.hub.FPS_MAX,
+                        "height_steps": list(self.hub.HEIGHT_STEPS)})
         return True
 
     def on_pad_rumble(self, large, small):
@@ -978,6 +1025,7 @@ class App:
     def rebuild_capture(self):
         """The capture thread died (display unplugged / WGC session lost)."""
         quality, scale, fps = self.hub.quality, self.hub.scale, self.hub.fps
+        target_h = self.hub.target_h
         try:
             self.hub.stop()
         except Exception:
@@ -994,7 +1042,8 @@ class App:
                 self.controller.start()
             except Exception as exc:
                 log("创建虚拟显示器失败:", exc)
-        self.hub = FrameHub(self.controller, quality=quality, scale=scale, fps=fps)
+        self.hub = FrameHub(self.controller, quality=quality, scale=scale, fps=fps,
+                            target_h=target_h)
         self.hub.start()
         try:
             self.input.set_rect(self.controller.monitor()["rect"])
@@ -1024,6 +1073,8 @@ class App:
             "capture_backend": self.hub.backend,
             "encode_ms": round(self.hub.encode_ms, 2),
             "fps_target": self.hub.fps,
+            "fps_max": self.hub.FPS_MAX,
+            "height": self.hub.target_h,
             "quality": self.hub.quality,
             "scale": self.hub.scale,
             "frames": self.hub.frames_pushed,
@@ -1101,6 +1152,8 @@ def main(argv=None):
     parser.add_argument("--port", type=int, default=8787)
     parser.add_argument("--mode", default="mirror", choices=["extend", "mirror"],
                         help="mirror=把主机桌面原样投到手机（默认）; extend=新建一块虚拟扩展屏")
+    parser.add_argument("--height", type=int, default=0,
+                        help="输出高度（0=原始分辨率；720/1080/1440/1600/2160 等）")
     parser.add_argument("--quality", type=int, default=60)
     parser.add_argument("--scale", type=float, default=1.0)
     parser.add_argument("--fps", type=int, default=30)
@@ -1140,7 +1193,8 @@ def main(argv=None):
         else:
             raise
 
-    hub = FrameHub(controller, quality=args.quality, scale=args.scale, fps=args.fps)
+    hub = FrameHub(controller, quality=args.quality, scale=args.scale, fps=args.fps,
+                   target_h=args.height)
     hub.start()
 
     adb = usbmod.Adb()

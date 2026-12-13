@@ -268,9 +268,10 @@ class GdiCapture:
     # -- capture thread ----------------------------------------------------
     def _run(self):
         x, y, w, h = self._rect
-        interval = 1.0 / self.fps
         next_at = time.perf_counter()
         while not self._stop.is_set():
+            # 每轮重新算：调度器可以在运行中改 self.fps（跟着目标帧率走）
+            interval = 1.0 / max(1.0, float(self.fps))
             now = time.perf_counter()
             if now < next_at:
                 time.sleep(min(0.05, next_at - now))
