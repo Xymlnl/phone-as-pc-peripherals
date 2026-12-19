@@ -46,6 +46,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE_DIR)
 
 import mouse  # noqa: E402
+import devicecode  # noqa: E402
 import usb as usbmod  # noqa: E402
 import vdd  # noqa: E402
 import audio as audiomod  # noqa: E402
@@ -638,7 +639,44 @@ class ViewerHandler(BaseHTTPRequestHandler):
             if au is None or not au.is_local(self):
                 self._send_json({"ok": False, "error": "只允许本机查看"}, 403)
                 return
-            self._send_json({"ok": True, "enabled": au.enabled, "code": au.code})
+            self._send_json({"ok": True, "enabled": au.enabled, "code": au.code,
+                             "locked": bool(au.locked)})
+            return
+        if path == "/api/deviceinfo":
+            # 只给电脑本机看：设备代码（手机里输入那一串）和配对码
+            au = self._auth()
+            if au is None or not au.is_local(self):
+                self._send_json({"ok": False, "error": "只允许本机查看"}, 403)
+                return
+            try:
+                port = int(self.server.server_address[1])
+            except Exception:
+                port = 8787
+            addrs = []
+            for ip in usbmod.lan_addresses():
+                if not ip or ip.startswith("127.") or ip.startswith("169.254."):
+                    continue
+                if ip.startswith("100."):
+                    kind = "Tailscale/虚拟网"
+                elif ip.startswith("192.168.") or ip.startswith("10.") or ip.startswith("172."):
+                    kind = "局域网"
+                else:
+                    kind = "公网/其它"
+                try:
+                    code = devicecode.encode(ip, port)
+                except Exception:
+                    continue
+                addrs.append({"ip": ip, "kind": kind, "code": code})
+            self._send_json({
+                "ok": True,
+                "port": port,
+                "https_port": getattr(self.app, "https_port", 0) or 0,
+                "addresses": addrs,
+                "code": addrs[0]["code"] if addrs else "",
+                "pair_code": au.code,
+                "locked": bool(au.locked),
+                "enabled": bool(au.enabled),
+            })
             return
         if not self._check_auth(path):
             return
@@ -707,6 +745,38 @@ class ViewerHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/api/pair":
             self._handle_pair()
+            return
+        if path == "/api/pairlock":
+            au = self._auth()
+            if au is None or not au.is_local(self):
+                self._send_json({"ok": False, "error": "只允许本机操作"}, 403)
+                return
+            payload = self._read_json_body(self.MAX_BODY)
+            if payload is None:
+                return
+            want = bool(payload.get("locked"))
+            if want:
+                au.lock()
+            else:
+                au.unlock()
+            log("配对码%s" % ("已锁定（重启保持）" if want else "已解锁（下次启动随机）"))
+            self._send_json({"ok": True, "locked": au.locked, "code": au.code})
+            return
+        if path == "/api/paircode":
+            # 改配对码：只允许电脑本机（回环）调用
+            au = self._auth()
+            if au is None or not au.is_local(self):
+                self._send_json({"ok": False, "error": "只允许本机修改配对码"}, 403)
+                return
+            payload = self._read_json_body(self.MAX_BODY)
+            if payload is None:
+                return
+            ok, err = au.set_code(payload.get("code", ""))
+            if not ok:
+                self._send_json({"ok": False, "error": err}, 400)
+                return
+            log("配对码已修改为 %s" % au.code)
+            self._send_json({"ok": True, "code": au.code})
             return
         if not self._check_auth(path):
             return

@@ -47,9 +47,10 @@
   </div>
 
   <p>电脑刚开机时要等 20~60 秒（进桌面后主机端才开始服务），这里会自动等它，找到就自动出画面。</p>
-  <input id="host" placeholder="也可以手动输入 192.168.x.x:8787" autocapitalize="off" autocorrect="off" spellcheck="false">
+  <p>电脑端「本机控制台」里有<b>设备代码</b>和<b>配对码</b>：填到下面点连接，就会自动出配对输入框。<br>（不在同一个 Wi-Fi 也能用，只要网络能通。）</p>
+  <input id="host" placeholder="输入设备代码 PM-XXXXX-XXXXX 或 192.168.x.x:8787" autocapitalize="off" autocorrect="off" spellcheck="false">
   <div>
-    <button onclick="useHost()">用这个地址</button>
+    <button onclick="useHost()">连接</button>
     <button class="ghost" onclick="retryNow()">重新寻找</button>
   </div>
 </div>
@@ -98,9 +99,39 @@
     }
   }
 
+  // 设备代码：PM-XXXXX-XXXXX（base32，10 个字符 = IPv4 4 字节 + 端口 2 字节）
+  function decodeDeviceCode(v) {
+    var t = String(v || '').toUpperCase().replace(/[^A-Z2-7]/g, '');
+    if (t.indexOf('PM') === 0) { t = t.substring(2); }
+    if (t.length !== 10) { return null; }
+    var alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    var bits = 0, value = 0, bytes = [];
+    for (var i = 0; i < t.length; i++) {
+      var idx = alphabet.indexOf(t.charAt(i));
+      if (idx < 0) { return null; }
+      value = value * 32 + idx;
+      bits += 5;
+      if (bits >= 8) {
+        bits -= 8;
+        var div = Math.pow(2, bits);
+        bytes.push(Math.floor(value / div) & 255);
+        value = value % div;
+      }
+    }
+    if (bytes.length !== 6) { return null; }
+    return bytes[0] + '.' + bytes[1] + '.' + bytes[2] + '.' + bytes[3] + ':' +
+           (bytes[4] * 256 + bytes[5]);
+  }
+
   function useHost() {
-    var v = document.getElementById('host').value || '';
-    if (v.trim().length && window.PMBridge) { PMBridge.setHost(v.trim()); }
+    var v = (document.getElementById('host').value || '').trim();
+    if (!v.length || !window.PMBridge) { return; }
+    var host = v;
+    if (v.indexOf('.') < 0 && v.indexOf(':') < 0) {
+      var d = decodeDeviceCode(v);
+      if (d) { host = d; }
+    }
+    PMBridge.setHost(host);
   }
 
   function retryNow() {

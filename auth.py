@@ -56,9 +56,11 @@ class Auth:
         self.fail = {}            # ip -> [时间戳...]
         self.locked_until = {}    # ip -> 到期时间
         self.code_path = os.path.join(folder, "paircode")
+        self.lock_path = os.path.join(folder, "pairlock")
+        self.locked = os.path.isfile(self.lock_path)
         self.code = self._make_code(fixed_code)
-        if not fixed_code:
-            # 用户自己设过配对码就沿用，否则随机
+        if not fixed_code and self.locked:
+            # 锁定了才沿用上次的配对码；没锁定就每次启动随机
             saved = self._load_saved_code()
             if saved:
                 self.code = saved
@@ -109,7 +111,30 @@ class Auth:
         with self.lock:
             self.code = code
         self._save_saved_code(code)
+        self.lock()
         return True, ""
+
+    def lock(self):
+        """锁定当前配对码：写盘 + 重启后保持。"""
+        self._save_saved_code(self.code)
+        try:
+            os.makedirs(self.folder, exist_ok=True)
+            io.open(self.lock_path, "w", encoding="utf-8").write("1")
+        except Exception:
+            pass
+        self.locked = True
+        return True
+
+    def unlock(self):
+        """解锁：删掉锁定文件，下次启动随机生成新码（当前这次仍用现在的码）。"""
+        self.locked = False
+        for p in (self.lock_path, self.code_path):
+            try:
+                if os.path.isfile(p):
+                    os.remove(p)
+            except Exception:
+                pass
+        return True
 
     # -- 存储 --------------------------------------------------------------
     def load(self):
@@ -265,6 +290,7 @@ class Auth:
             "enabled": self.enabled,
             "paired": len(self.tokens),
             "devices": self.devices(),
+            "locked": bool(self.locked),
         }
         if handler is not None:
             info["authorized"] = self.authorized(handler)
