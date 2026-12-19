@@ -460,6 +460,16 @@
     <button data-ll="1" class="on">开（低延迟，推荐）</button>
     <button data-ll="0">关（不跳帧）</button>
   </div>
+  <div class="row">
+    <label>超频模式 <span id="v-turbo">关</span> <small style="color:#7fa8bf">（电脑端并行编码 + 最高优先级，榨干机器）</small></label>
+  </div>
+  <div class="btns" id="turbo-btns" style="margin:-6px 0 12px">
+    <button data-turbo="1">开（榨干机器）</button>
+    <button data-turbo="0" class="on">关</button>
+  </div>
+  <div class="fit-tip" id="turbo-tip" style="display:none;color:#ffb74d">
+    ⚠️ 超频模式会让电脑和手机满载运行、发热明显。温馨提醒：仅在散热器和冰箱下使用 🧊
+  </div>
   <div class="row mono" id="info">—</div>
 </div>
 
@@ -674,8 +684,16 @@
     fitApplied: "fit",
     targetH: 0,
     lowLatency: true,
+    turbo: false,
     server: {}
   };
+
+  // 超频模式记在本机（默认关）
+  (function loadTurbo() {
+    try {
+      if (localStorage.getItem("pmTurbo") === "1") state.turbo = true;
+    } catch (e) {}
+  })();
 
   // 低延迟模式记在本机（默认开）
   (function loadLowLatency() {
@@ -759,7 +777,7 @@
     if (!state.bmp) return;
     var iw = state.bmp.width, ih = state.bmp.height;
     var r = fitRect(iw, ih);
-    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingEnabled = !state.turbo;   // 超频模式关掉插值，渲染快一点
     ctx.drawImage(state.bmp, r.x, r.y, r.w, r.h);
     // 触摸坐标映射用的就是这个矩形，铺满时 x/y 可能是负数、w/h 超出屏幕，公式照样对
     state.draw = { x: r.x, y: r.y, w: r.w, h: r.h };
@@ -981,12 +999,40 @@
       if (msg.t === "hello") {
         state.server = msg;
         if (msg.height != null) syncPanel(null, null, null, msg.height);
+        if (msg.turbo != null && state.turbo !== !!msg.turbo) {
+          state.turbo = !!msg.turbo;
+          var htb = document.getElementById("turbo-btns");
+          if (htb) {
+            var htbs = htb.getElementsByTagName("button");
+            for (var hti = 0; hti < htbs.length; hti++) {
+              htbs[hti].className = (htbs[hti].getAttribute("data-turbo") === (state.turbo ? "1" : "0")) ? "on" : "";
+            }
+          }
+          var htv = document.getElementById("v-turbo");
+          if (htv) htv.textContent = state.turbo ? "开" : "关";
+          var htt = document.getElementById("turbo-tip");
+          if (htt) htt.style.display = state.turbo ? "block" : "none";
+        }
         updateHeightTip();
         setStatus(true, "已连接 " + msg.w + "×" + msg.h);
         ovText.textContent = "已连接主机（" + (msg.mode === "mirror" ? "镜像模式" : "扩展屏") + "）";
       } else if (msg.t === "params") {
         state.server.quality = msg.quality; state.server.scale = msg.scale;
         state.server.fps = msg.fps; state.server.height = msg.height;
+        if (msg.turbo != null) {
+          state.turbo = !!msg.turbo;
+          var tb = document.getElementById("turbo-btns");
+          if (tb) {
+            var tbs = tb.getElementsByTagName("button");
+            for (var ti = 0; ti < tbs.length; ti++) {
+              tbs[ti].className = (tbs[ti].getAttribute("data-turbo") === (state.turbo ? "1" : "0")) ? "on" : "";
+            }
+          }
+          var tv = document.getElementById("v-turbo");
+          if (tv) tv.textContent = state.turbo ? "开" : "关";
+          var tt = document.getElementById("turbo-tip");
+          if (tt) tt.style.display = state.turbo ? "block" : "none";
+        }
         syncPanel(msg.quality, msg.scale, msg.fps, msg.height, false);
       } else if (msg.t === "stats") {
         // 不用 Object.assign（Chrome 45+），老内核上手写合并
@@ -1320,6 +1366,7 @@
   });
 
   // 低延迟模式开关
+  var syncLatencyUI = null;
   (function bindLatency() {
     var wrap = document.getElementById("latency-btns");
     if (!wrap) return;
@@ -1340,6 +1387,42 @@
       pendingBlob = null;
       try { localStorage.setItem("pmLowLatency", state.lowLatency ? "1" : "0"); } catch (e) {}
       sync();
+    });
+    syncLatencyUI = sync;
+    sync();
+  })();
+
+  // 超频模式开关
+  (function bindTurbo() {
+    var wrap = document.getElementById("turbo-btns");
+    if (!wrap) return;
+    function sync() {
+      var btns = wrap.getElementsByTagName("button");
+      for (var i = 0; i < btns.length; i++) {
+        var v = btns[i].getAttribute("data-turbo");
+        btns[i].className = (v === (state.turbo ? "1" : "0")) ? "on" : "";
+      }
+      var el = document.getElementById("v-turbo");
+      if (el) el.textContent = state.turbo ? "开" : "关";
+      var tip = document.getElementById("turbo-tip");
+      if (tip) tip.style.display = state.turbo ? "block" : "none";
+    }
+    wrap.addEventListener("click", function (ev) {
+      var t = ev.target;
+      while (t && t !== wrap && t.tagName !== "BUTTON") { t = t.parentNode; }
+      if (!t || t === wrap) return;
+      var on = (t.getAttribute("data-turbo") === "1");
+      state.turbo = on;
+      if (on) {
+        // 超频模式强制走低延迟跳帧
+        state.lowLatency = true;
+        try { localStorage.setItem("pmLowLatency", "1"); } catch (e) {}
+        if (syncLatencyUI) syncLatencyUI();
+      }
+      try { localStorage.setItem("pmTurbo", on ? "1" : "0"); } catch (e) {}
+      send({ t: "turbo", v: on ? 1 : 0 });
+      sync();
+      haptic(14);
     });
     sync();
   })();
@@ -1407,7 +1490,8 @@
     var applied = { fit: "完整", fill: "铺满", stretch: "拉伸" };
     lines.push("画面显示: " + (fitName[state.fitMode] || "自动") +
                "（实际 " + (applied[state.fitApplied] || "完整") + "）");
-    lines.push("屏幕刷新: 约 " + rafHz + " Hz · 低延迟 " + (state.lowLatency ? "开" : "关"));
+    lines.push("屏幕刷新: 约 " + rafHz + " Hz · 低延迟 " + (state.lowLatency ? "开" : "关") +
+               " · 超频 " + (state.turbo ? "开" : "关"));
     infoEl.textContent = lines.join("\n");
   }
   setInterval(renderInfo, 1500);

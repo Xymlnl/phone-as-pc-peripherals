@@ -22,6 +22,8 @@ import os
 import socket
 import ssl
 import base64
+import concurrent.futures
+import ctypes
 import sys
 import threading
 import time
@@ -160,6 +162,11 @@ class FrameHub(threading.Thread):
         self.target_h = int(target_h or 0)
         # 抓屏采样率要跟目标帧率对齐，否则抓屏只有默认 30fps，设多大都没用
         self._sync_capture_fps()
+        # 超频模式（电脑端并行编码 + 高优先级），默认关
+        self.turbo = False
+        self._turbo_orig_priority = None
+        self._enc_pool = None
+        self._enc_sem = None
         self.stop_flag = threading.Event()
         self.cond = threading.Condition()
         self.enc_lock = threading.Lock()
@@ -255,6 +262,10 @@ class FrameHub(threading.Thread):
                 self._raw = (seq, w, h, arr)
             if self.clients <= 0:
                 continue
+            if self.turbo:
+                # 并行编码：抓屏不等编码，池子满了直接丢这一帧
+                self._submit_encode(seq, w, h, arr)
+                continue
             now = time.perf_counter()
             if self.fps > 0 and (now - last_encode) < (1.0 / self.fps):
                 continue
@@ -325,6 +336,107 @@ class FrameHub(threading.Thread):
         with self.cond:
             self.clients = max(0, self.clients - 1)
 
+    # ---- 超频模式 --------------------------------------------------------
+    def _set_priority(self, high):
+        """提升/恢复**当前进程**和**当前线程**的调度优先级（Windows）。"""
+        try:
+            k32 = ctypes.windll.kernel32
+            if high:
+                if self._turbo_orig_priority is None:
+                    # GetPriorityClass(GetCurrentProcess())
+                    self._turbo_orig_priority = k32.GetPriorityClass(k32.GetCurrentProcess())
+                k32.SetPriorityClass(k32.GetCurrentProcess(), 0x00000080)  # HIGH_PRIORITY_CLASS
+                k32.SetThreadPriority(k32.GetCurrentThread(), 2)           # THREAD_PRIORITY_HIGHEST
+            else:
+                if self._turbo_orig_priority is not None:
+                    k32.SetPriorityClass(k32.GetCurrentProcess(), self._turbo_orig_priority)
+                    self._turbo_orig_priority = None
+                k32.SetThreadPriority(k32.GetCurrentThread(), 0)           # NORMAL
+        except Exception:
+            pass
+
+    def _worker_priority(self):
+        try:
+            ctypes.windll.kernel32.SetThreadPriority(
+                ctypes.windll.kernel32.GetCurrentThread(), 2)
+        except Exception:
+            pass
+
+    def set_turbo(self, on):
+        """开关超频模式。返回当前状态。"""
+        on = bool(on)
+        with self.cond:
+            if on == self.turbo:
+                return {"turbo": self.turbo, "workers": self.turbo_workers()}
+            if on:
+                workers = self.turbo_workers()
+                self._enc_sem = threading.Semaphore(workers)
+                self._enc_pool = concurrent.futures.ThreadPoolExecutor(
+                    max_workers=workers, thread_name_prefix="encode")
+                self.turbo = True
+                # 提升进程优先级 + 抓屏/编码线程优先级
+                self._set_priority(True)
+                try:
+                    self._sync_capture_fps()
+                except Exception:
+                    pass
+                log("[*] 超频模式已开启：并行编码 ×%d，进程/线程优先级已提高" % workers)
+            else:
+                self.turbo = False
+                pool = self._enc_pool
+                self._enc_pool = None
+                self._enc_sem = None
+                self._set_priority(False)
+                if pool is not None:
+                    try:
+                        pool.shutdown(wait=False, cancel_futures=True)
+                    except Exception:
+                        pass
+                log("[*] 超频模式已关闭，优先级已恢复")
+            return {"turbo": self.turbo, "workers": self.turbo_workers()}
+
+    def turbo_workers(self):
+        """并行编码线程数：小分辨率给满 4 个，4K/8K 给 2 个省内存。"""
+        try:
+            th = int(self.target_h or 0)
+            src_h = self.capture.size[1] if self.capture.size else 0
+            h = th or src_h or 1080
+            if h >= 3000:
+                return 2
+            if h >= 2000:
+                return 3
+            return max(2, min(4, (os.cpu_count() or 4) - 1))
+        except Exception:
+            return 3
+
+    def _submit_encode(self, seq, w, h, arr):
+        """超频路径：把编码丢进线程池，池满就丢帧（不排队）。"""
+        sem = self._enc_sem
+        pool = self._enc_pool
+        if sem is None or pool is None:
+            return False
+        if not sem.acquire(blocking=False):
+            return False
+        try:
+            pool.submit(self._encode_job, arr, w, h)
+        except Exception:
+            sem.release()
+            return False
+        return True
+
+    def _encode_job(self, arr, w, h):
+        try:
+            self._worker_priority()
+            jpeg, ow, oh = self._encode(arr, w, h)
+            self._publish(jpeg, ow, oh)
+        except Exception as exc:
+            self.last_error = str(exc)
+        finally:
+            try:
+                self._enc_sem.release()
+            except Exception:
+                pass
+
     def _sync_capture_fps(self):
         """把目标帧率同步给抓屏线程；0（不限）就让它尽量快。"""
         try:
@@ -334,7 +446,9 @@ class FrameHub(threading.Thread):
         except Exception:
             pass
 
-    def set_params(self, quality=None, scale=None, fps=None, target_h=None):
+    def set_params(self, quality=None, scale=None, fps=None, target_h=None, turbo=None):
+        if turbo is not None:
+            self.set_turbo(bool(turbo))
         with self.cond:
             if quality is not None:
                 self.quality = max(20, min(95, int(quality)))
@@ -353,7 +467,7 @@ class FrameHub(threading.Thread):
                     th = max(360, min(4320, th))
                 self.target_h = th
             return {"quality": self.quality, "scale": self.scale,
-                    "fps": self.fps, "height": self.target_h}
+                    "fps": self.fps, "height": self.target_h, "turbo": bool(self.turbo)}
 
     def wait_jpeg(self, since_id, timeout=0.5):
         deadline = time.time() + timeout
@@ -601,7 +715,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/params":
             params = self.app.hub.set_params(payload.get("quality"), payload.get("scale"),
-                                             payload.get("fps"), payload.get("height"))
+                                             payload.get("fps"), payload.get("height"),
+                                             payload.get("turbo"))
             self._send_json({"ok": True, **params})
             return
         self._send_json({"ok": False, "error": "unknown endpoint"}, 404)
@@ -681,7 +796,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
         send_json({"t": "hello", "w": mon["rect"][2], "h": mon["rect"][3],
                    "mode": app.controller.mode, "device": mon["device"],
                    "quality": app.hub.quality, "scale": app.hub.scale, "fps": app.hub.fps,
-                   "height": app.hub.target_h,
+                   "height": app.hub.target_h, "turbo": bool(app.hub.turbo),
                    "fps_max": app.hub.FPS_MAX, "height_steps": list(app.hub.HEIGHT_STEPS),
                    "host": app.host_name})
         try:
@@ -874,6 +989,9 @@ class ViewerHandler(BaseHTTPRequestHandler):
         elif kind == "scale":
             send_json({"t": "params", **app.hub.set_params(None, ev.get("v"), None)})
             app.hub.encode_latest()
+        elif kind == "turbo":
+            res = app.hub.set_turbo(bool(ev.get("v")))
+            send_json({"t": "params", **app.hub.set_params()})
         elif kind == "height":
             send_json({"t": "params", **app.hub.set_params(None, None, None, ev.get("v"))})
         elif kind == "fps":
@@ -942,6 +1060,7 @@ class App:
         old = self.hub
         quality, scale, fps = old.quality, old.scale, old.fps
         target_h = old.target_h
+        turbo = bool(old.turbo)
         try:
             old.stop()
         except Exception:
@@ -955,6 +1074,11 @@ class App:
         self.hub = FrameHub(self.controller, quality=quality, scale=scale, fps=fps,
                             target_h=target_h)
         self.hub.start()
+        if turbo:
+            try:
+                self.hub.set_turbo(True)
+            except Exception:
+                pass
         try:
             self.input.set_rect(self.controller.monitor()["rect"])
         except Exception:
@@ -967,6 +1091,7 @@ class App:
             return False
         quality, scale, fps = self.hub.quality, self.hub.scale, self.hub.fps
         target_h = self.hub.target_h
+        turbo = bool(self.hub.turbo)
         try:
             self.hub.stop()
         except Exception:
@@ -981,6 +1106,11 @@ class App:
         self.hub = FrameHub(self.controller, quality=quality, scale=scale, fps=fps,
                             target_h=target_h)
         self.hub.start()
+        if turbo:
+            try:
+                self.hub.set_turbo(True)
+            except Exception:
+                pass
         try:
             self.input.set_rect(self.controller.monitor()["rect"])
         except Exception:
@@ -1027,6 +1157,7 @@ class App:
         """The capture thread died (display unplugged / WGC session lost)."""
         quality, scale, fps = self.hub.quality, self.hub.scale, self.hub.fps
         target_h = self.hub.target_h
+        turbo = bool(self.hub.turbo)
         try:
             self.hub.stop()
         except Exception:
@@ -1046,6 +1177,11 @@ class App:
         self.hub = FrameHub(self.controller, quality=quality, scale=scale, fps=fps,
                             target_h=target_h)
         self.hub.start()
+        if turbo:
+            try:
+                self.hub.set_turbo(True)
+            except Exception:
+                pass
         try:
             self.input.set_rect(self.controller.monitor()["rect"])
         except Exception:
@@ -1076,6 +1212,7 @@ class App:
             "fps_target": self.hub.fps,
             "fps_max": self.hub.FPS_MAX,
             "height": self.hub.target_h,
+            "turbo": bool(self.hub.turbo),
             "quality": self.hub.quality,
             "scale": self.hub.scale,
             "frames": self.hub.frames_pushed,
