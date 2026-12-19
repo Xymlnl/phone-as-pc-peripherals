@@ -35,7 +35,7 @@
 | **Android 7.0+** | ✅ 支持 | **[⬇ 下载 APK](https://github.com/Xymlnl/phone-as-pc-peripherals/releases/latest/download/PhoneMonitor.apk)** — 约 33 KB，自己签名的包，装的时候要点「仍然安装」 |
 | **iOS / iPadOS** | 🟡 加到主屏幕可用 | 不用装东西：Safari 打开 `https://电脑IP:8789`（**HTTPS，主机端默认已开**）→ 分享 → **添加到主屏幕**，就是一个全屏、没有地址栏的 App。投屏、指针/触控板、键盘、空鼠、传感器、麦克风、听筒都能用（第一次先在 `http://电脑IP:8787/ca.crt` 装根证书并信任，见 [docs/INSTALL.md](docs/INSTALL.md#httphttps-和-iphone-装证书)）。用不了震动和锁定横竖屏（iOS 浏览器不给）。想做原生 App 见 [`ios/`](ios/README.md) |
 
-> 嫌表格麻烦可以直接看**下载页**：https://xymlnl.github.io/phone-as-pc-peripherals/ （先选电脑/手机，再选系统）
+> 嫌表格麻烦直接看**下载页**：**https://xymlnl.github.io/** （短地址，先选电脑/手机，再选系统）
 
 ## 系统要求
 
