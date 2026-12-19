@@ -470,6 +470,16 @@
   <div class="fit-tip" id="turbo-tip" style="display:none;color:#ffb74d">
     ⚠️ 超频模式会让电脑和手机满载运行、发热明显。温馨提醒：仅在散热器和冰箱下使用 🧊
   </div>
+  <div class="row">
+    <label>手机满载（真烧机） <span id="v-burn">关</span> <small style="color:#7fa8bf">（CPU 全核 + GPU 跑满，会发烫；不提高帧率）</small></label>
+  </div>
+  <div class="btns" id="burn-btns" style="margin:-6px 0 12px">
+    <button data-burn="1">开（烧机）</button>
+    <button data-burn="0" class="on">关</button>
+  </div>
+  <div class="fit-tip" id="burn-tip" style="display:none;color:#ff8a65">
+    🔥 手机满载模式：所有 CPU 核心 + GPU 全部跑满，手机会迅速发烫、掉电飞快。温馨提醒：仅在散热器和冰箱下使用 🧊
+  </div>
   <div class="row mono" id="info">—</div>
 </div>
 
@@ -685,6 +695,7 @@
     targetH: 0,
     lowLatency: true,
     turbo: false,
+    burn: false,
     server: {}
   };
 
@@ -1427,6 +1438,126 @@
     sync();
   })();
 
+  // ---- 手机满载（真烧机）：CPU 全核 + GPU 跑满 ----
+  var burnState = { workers: [], gpu: null, cores: 0 };
+
+  function burnGpuStart() {
+    var c = document.createElement("canvas");
+    c.width = 512; c.height = 512;
+    c.style.cssText = "position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;";
+    document.body.appendChild(c);
+    var gl = null;
+    try { gl = c.getContext("webgl") || c.getContext("experimental-webgl"); } catch (e) {}
+    if (!gl) { try { document.body.removeChild(c); } catch (e2) {} return null; }
+    var vs = "attribute vec2 a; void main(){ gl_Position = vec4(a, 0.0, 1.0); }";
+    var fs = "precision highp float; uniform float t; void main(){"
+      + " vec2 uv = gl_FragCoord.xy / 512.0; float a = 0.0;"
+      + " for (int i = 0; i < 128; i++) { a += sin(uv.x * float(i) + t) * cos(uv.y * float(i) - t); }"
+      + " gl_FragColor = vec4(fract(a), fract(a * 3.0), fract(a * 7.0), 1.0); }";
+    function sh(type, src) {
+      var s0 = gl.createShader(type);
+      gl.shaderSource(s0, src);
+      gl.compileShader(s0);
+      if (!gl.getShaderParameter(s0, gl.COMPILE_STATUS)) return null;
+      return s0;
+    }
+    var v = sh(gl.VERTEX_SHADER, vs), f = sh(gl.FRAGMENT_SHADER, fs);
+    if (!v || !f) { try { document.body.removeChild(c); } catch (e3) {} return null; }
+    var prog = gl.createProgram();
+    gl.attachShader(prog, v); gl.attachShader(prog, f); gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      try { document.body.removeChild(c); } catch (e4) {}
+      return null;
+    }
+    gl.useProgram(prog);
+    var buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    var loc = gl.getAttribLocation(prog, "a");
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    var ut = gl.getUniformLocation(prog, "t");
+    gl.viewport(0, 0, 512, 512);
+    var running = true;
+    var t0 = Date.now();
+    function tick() {
+      if (!running) return;
+      try {
+        gl.uniform1f(ut, (Date.now() - t0) / 1000.0);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      } catch (e5) {}
+      if (window.requestAnimationFrame) requestAnimationFrame(tick);
+    }
+    if (window.requestAnimationFrame) requestAnimationFrame(tick);
+    return {
+      stop: function () {
+        running = false;
+        try {
+          var lose = gl.getExtension("WEBGL_lose_context");
+          if (lose) lose.loseContext();
+        } catch (e6) {}
+        try { document.body.removeChild(c); } catch (e7) {}
+      }
+    };
+  }
+
+  function burnStart() {
+    burnStop();
+    var cores = 1;
+    try { cores = Math.max(1, Math.min(16, navigator.hardwareConcurrency || 4)); } catch (e) {}
+    burnState.cores = cores;
+    // CPU：每个核心一个 Worker，死循环做浮点运算
+    try {
+      var code = "var v=0;while(true){for(var i=0;i<200000;i++){v+=Math.sqrt(i+1)+Math.sin(i*0.001);}if(v>1e300)v=0;}";
+      var blob = new Blob([code], { type: "application/javascript" });
+      var url = URL.createObjectURL(blob);
+      for (var i = 0; i < cores; i++) {
+        try { burnState.workers.push(new Worker(url)); } catch (e) {}
+      }
+    } catch (e) {}
+    // GPU
+    try { burnState.gpu = burnGpuStart(); } catch (e) { burnState.gpu = null; }
+  }
+
+  function burnStop() {
+    for (var i = 0; i < burnState.workers.length; i++) {
+      try { burnState.workers[i].terminate(); } catch (e) {}
+    }
+    burnState.workers = [];
+    if (burnState.gpu) {
+      try { burnState.gpu.stop(); } catch (e) {}
+      burnState.gpu = null;
+    }
+  }
+
+  (function bindBurn() {
+    var wrap = document.getElementById("burn-btns");
+    if (!wrap) return;
+    function sync() {
+      var btns = wrap.getElementsByTagName("button");
+      for (var i = 0; i < btns.length; i++) {
+        var v = btns[i].getAttribute("data-burn");
+        btns[i].className = (v === (state.burn ? "1" : "0")) ? "on" : "";
+      }
+      var el = document.getElementById("v-burn");
+      if (el) el.textContent = state.burn ? ("开（" + burnState.cores + " 核）") : "关";
+      var tip = document.getElementById("burn-tip");
+      if (tip) tip.style.display = state.burn ? "block" : "none";
+    }
+    wrap.addEventListener("click", function (ev) {
+      var t = ev.target;
+      while (t && t !== wrap && t.tagName !== "BUTTON") { t = t.parentNode; }
+      if (!t || t === wrap) return;
+      var on = (t.getAttribute("data-burn") === "1");
+      state.burn = on;
+      if (on) burnStart(); else burnStop();
+      sync();
+      haptic(14);
+    });
+    window.addEventListener("pagehide", function () { burnStop(); });
+    sync();
+  })();
+
   // 分辨率档位
   document.getElementById("height-btns").addEventListener("click", function (ev) {
     var t = ev.target;
@@ -1491,7 +1622,8 @@
     lines.push("画面显示: " + (fitName[state.fitMode] || "自动") +
                "（实际 " + (applied[state.fitApplied] || "完整") + "）");
     lines.push("屏幕刷新: 约 " + rafHz + " Hz · 低延迟 " + (state.lowLatency ? "开" : "关") +
-               " · 超频 " + (state.turbo ? "开" : "关"));
+               " · 超频 " + (state.turbo ? "开" : "关") +
+               " · 手机满载 " + (state.burn ? ("开(" + burnState.cores + "核)") : "关"));
     infoEl.textContent = lines.join("\n");
   }
   setInterval(renderInfo, 1500);
@@ -2830,6 +2962,10 @@
     },
     device: function () {
       try { return PMBridge && PMBridge.deviceInfo ? PMBridge.deviceInfo() : null; } catch (e) { return null; }
+    },
+    burn: function () {
+      return { on: state.burn, workers: burnState.workers.length,
+               gpu: !!burnState.gpu, cores: burnState.cores };
     },
     ui: function () {
       return {
