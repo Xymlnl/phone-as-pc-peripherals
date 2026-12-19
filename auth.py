@@ -55,7 +55,13 @@ class Auth:
         self.tokens = {}          # token -> {"name", "created", "last", "ip"}
         self.fail = {}            # ip -> [时间戳...]
         self.locked_until = {}    # ip -> 到期时间
+        self.code_path = os.path.join(folder, "paircode")
         self.code = self._make_code(fixed_code)
+        if not fixed_code:
+            # 用户自己设过配对码就沿用，否则随机
+            saved = self._load_saved_code()
+            if saved:
+                self.code = saved
         self.load()
 
     # -- 配对码 ------------------------------------------------------------
@@ -70,7 +76,40 @@ class Auth:
     def rotate_code(self) -> str:
         with self.lock:
             self.code = self._make_code(None)
+            self._save_saved_code(self.code)
             return self.code
+
+    @staticmethod
+    def valid_code(code) -> bool:
+        code = str(code or "").strip()
+        return len(code) == CODE_LEN and code.isdigit()
+
+    def _load_saved_code(self):
+        try:
+            if os.path.isfile(self.code_path):
+                code = io.open(self.code_path, "r", encoding="utf-8").read().strip()
+                if self.valid_code(code):
+                    return code
+        except Exception:
+            pass
+        return None
+
+    def _save_saved_code(self, code):
+        try:
+            os.makedirs(self.folder, exist_ok=True)
+            io.open(self.code_path, "w", encoding="utf-8").write(code)
+        except Exception:
+            pass
+
+    def set_code(self, code):
+        """改配对码：6 位数字，改了之后重启也保持。返回 (ok, err)。"""
+        code = str(code or "").strip()
+        if not self.valid_code(code):
+            return False, "配对码要 6 位数字"
+        with self.lock:
+            self.code = code
+        self._save_saved_code(code)
+        return True, ""
 
     # -- 存储 --------------------------------------------------------------
     def load(self):

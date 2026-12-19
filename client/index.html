@@ -397,6 +397,17 @@
 
 <div id="panel">
   <h3>手机副屏 · 设置</h3>
+  <div class="row" id="pair-admin" style="display:none">
+    <label>本机配对码 <span id="v-paircode">------</span></label>
+    <div class="btns" style="margin:6px 0 0">
+      <input id="pair-new" type="text" inputmode="numeric" maxlength="6"
+             placeholder="输入新的 6 位数字" autocomplete="off"
+             style="flex:1 1 auto; padding:8px; border-radius:8px; border:1px solid #24384a; background:#16232e; color:#cfe9ff; font-size:14px;">
+      <button id="pair-save" style="flex:0 0 auto; padding:8px 14px;">保存</button>
+    </div>
+    <div class="fit-tip" id="pair-msg" style="margin:6px 0 0;color:#ffb74d"></div>
+    <div class="fit-tip" style="margin:4px 0 8px;">手机第一次用 Wi-Fi 连接时输这个码；改完立刻生效，重启也保持。</div>
+  </div>
   <div class="btns">
     <button id="btn-full">全屏横屏</button>
     <button id="btn-kb">键盘输入</button>
@@ -993,10 +1004,51 @@
   });
 
   // 先问服务端要不要配对，再决定是连接还是弹配对界面
+  // 电脑本机打开页面时才显示配对码；手机/局域网进来不显示
+  function refreshPairAdmin(authData) {
+    var box = document.getElementById("pair-admin");
+    if (!box) return;
+    var isLocal = !!(authData && authData.local && authData.authorized);
+    box.style.display = isLocal ? "block" : "none";
+    if (!isLocal) return;
+    jsonReq("GET", "/api/paircode", null, function (status, data) {
+      if (status === 200 && data && data.ok) {
+        document.getElementById("v-paircode").textContent = data.code || "（已关闭）";
+      }
+    });
+  }
+
+  (function bindPairAdmin() {
+    var btn = document.getElementById("pair-save");
+    if (!btn) return;
+    btn.addEventListener("click", function () {
+      var input = document.getElementById("pair-new");
+      var msg = document.getElementById("pair-msg");
+      var v = (input.value || "").replace(/\D/g, "").slice(0, 6);
+      if (v.length !== 6) { msg.textContent = "配对码要 6 位数字"; return; }
+      jsonReq("POST", "/api/paircode", { code: v }, function (status, data) {
+        if (status === 200 && data && data.ok) {
+          msg.textContent = "已改成 " + data.code + "（新手机用这个码配对）";
+          document.getElementById("v-paircode").textContent = data.code;
+          input.value = "";
+        } else {
+          msg.textContent = (data && data.error) || ("修改失败（HTTP " + status + "）");
+        }
+      });
+    });
+    var inp = document.getElementById("pair-new");
+    if (inp) {
+      inp.addEventListener("input", function () {
+        inp.value = (inp.value || "").replace(/\D/g, "").slice(0, 6);
+      });
+    }
+  })();
+
   function bootstrap() {
     jsonReq("GET", "/api/auth", null, function (status, data) {
       // 老版本服务端没有这个接口（404）或者自定义客户端：直接连，别挡路
       if (status !== 200 || !data) { connect(); return; }
+      refreshPairAdmin(data);
       if (data.need_pair) {
         ovText.textContent = "这台电脑需要配对";
         showPair("");
