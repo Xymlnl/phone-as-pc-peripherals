@@ -143,10 +143,11 @@ class DisplayController:
 # frame hub: one capture thread, JPEG encoding on demand
 # --------------------------------------------------------------------------
 class FrameHub(threading.Thread):
-    # 帧率上限：留到 168（165Hz/144Hz 屏才追得动），0 表示不限速跟抓屏走
-    FPS_MAX = 168
+    # 帧率上限：放到 240（165Hz/180Hz/240Hz 高刷屏都能设），0 表示不限速跟抓屏走
+    FPS_MAX = 240
     # 固定输出高度档位；0 表示用原始分辨率（此时 scale 才有意义）
-    HEIGHT_STEPS = (0, 480, 720, 1080, 1440, 1600, 2160)
+    # 4K=2160、8K=4320 —— 需要对应的显示器才有意义，1080P 屏上只是放大
+    HEIGHT_STEPS = (0, 480, 720, 1080, 1440, 1600, 2160, 4320)
 
     def __init__(self, controller: DisplayController, quality=60, scale=1.0, fps=30,
                  target_h=0):
@@ -349,7 +350,7 @@ class FrameHub(threading.Thread):
                 if th < 0:
                     th = 0
                 if th > 0:
-                    th = max(360, min(2400, th))
+                    th = max(360, min(4320, th))
                 self.target_h = th
             return {"quality": self.quality, "scale": self.scale,
                     "fps": self.fps, "height": self.target_h}

@@ -431,7 +431,10 @@
     <button data-h="1080">1080P</button>
     <button data-h="1440">2K</button>
     <button data-h="1600">2.5K</button>
+    <button data-h="2160">4K</button>
+    <button data-h="4320">8K</button>
   </div>
+  <div class="fit-tip" id="height-tip" style="display:none"></div>
   <div class="row">
     <label>画质 <span id="v-quality">60</span></label>
     <input id="s-quality" type="range" min="20" max="95" step="1" value="60">
@@ -447,8 +450,15 @@
     <input id="s-scale" type="range" min="40" max="100" step="5" value="100">
   </div>
   <div class="row">
-    <label>目标帧率 <span id="v-fps">30</span> <small style="color:#7fa8bf">（0=不限，实际受电脑抓屏和网络限制）</small></label>
-    <input id="s-fps" type="range" min="0" max="168" step="1" value="30">
+    <label>目标帧率 <span id="v-fps">30</span> <small style="color:#7fa8bf">（0=不限，上限 240；实际受电脑抓屏和网络限制）</small></label>
+    <input id="s-fps" type="range" min="0" max="240" step="1" value="30">
+  </div>
+  <div class="row">
+    <label>低延迟模式 <span id="v-ll">开</span> <small style="color:#7fa8bf">（解码跟不上时丢掉旧帧，只显示最新画面）</small></label>
+  </div>
+  <div class="btns" id="latency-btns" style="margin:-6px 0 12px">
+    <button data-ll="1" class="on">开（低延迟，推荐）</button>
+    <button data-ll="0">关（不跳帧）</button>
   </div>
   <div class="row mono" id="info">—</div>
 </div>
@@ -663,8 +673,16 @@
     fitMode: "auto",
     fitApplied: "fit",
     targetH: 0,
+    lowLatency: true,
     server: {}
   };
+
+  // 低延迟模式记在本机（默认开）
+  (function loadLowLatency() {
+    try {
+      if (localStorage.getItem("pmLowLatency") === "0") state.lowLatency = false;
+    } catch (e) {}
+  })();
 
   // 显示方式记在本机，下次打开还是这个
   (function loadFitMode() {
@@ -748,8 +766,42 @@
     state.fitApplied = r.mode;
   }
 
-  function showFrame(blob) {
+  // ---- 低延迟：解码跟不上时只留最新一帧，中间帧直接丢掉 ----
+  var decoding = false;
+  var pendingBlob = null;
+
+  function decodeBlob(blob) {
+    decoding = true;
+    var finished = false;
+    function finish() {
+      if (finished) return;
+      finished = true;
+      decoding = false;
+      if (pendingBlob) {
+        var b = pendingBlob;
+        pendingBlob = null;
+        decodeBlob(b);
+      }
+    }
     if (window.createImageBitmap) {
+      createImageBitmap(blob).then(function (bmp) {
+        if (state.bmp && state.bmp.close) { try { state.bmp.close(); } catch (e) {} }
+        state.bmp = bmp;
+        state.imgW = bmp.width; state.imgH = bmp.height;
+        render();
+        finish();
+      }).catch(function () { fallbackImage(blob); finish(); });
+    } else {
+      fallbackImage(blob);
+      finish();
+    }
+  }
+
+  function showFrame(blob) {
+    if (state.lowLatency) {
+      if (decoding) { pendingBlob = blob; return; }   // 丢掉旧帧，只留最新的
+      decodeBlob(blob);
+    } else if (window.createImageBitmap) {
       createImageBitmap(blob).then(function (bmp) {
         if (state.bmp && state.bmp.close) { try { state.bmp.close(); } catch (e) {} }
         state.bmp = bmp;
@@ -784,6 +836,18 @@
     var proto = location.protocol === "https:" ? "wss:" : "ws:";
     return proto + "//" + location.host + "/ws";
   }
+
+  // ---- 手机屏幕刷新率（用 requestAnimationFrame 实测）----
+  var rafTick = 0, rafHz = 0;
+  (function rafLoop() {
+    rafTick++;
+    if (window.requestAnimationFrame) {
+      requestAnimationFrame(rafLoop);
+    } else {
+      setTimeout(rafLoop, 16);
+    }
+  })();
+  setInterval(function () { rafHz = rafTick; rafTick = 0; }, 1000);
 
   // ---- 配对 / 鉴权 ------------------------------------------------------
   var pairEl = document.getElementById("pair");
@@ -917,6 +981,7 @@
       if (msg.t === "hello") {
         state.server = msg;
         if (msg.height != null) syncPanel(null, null, null, msg.height);
+        updateHeightTip();
         setStatus(true, "已连接 " + msg.w + "×" + msg.h);
         ovText.textContent = "已连接主机（" + (msg.mode === "mirror" ? "镜像模式" : "扩展屏") + "）";
       } else if (msg.t === "params") {
@@ -1167,8 +1232,30 @@
     return (v === 0) ? "不限" : v;
   }
   function heightLabel(h) {
-    var map = { 0: "原始", 720: "720P", 1080: "1080P", 1440: "2K", 1600: "2.5K", 2160: "4K" };
+    var map = { 0: "原始", 720: "720P", 1080: "1080P", 1440: "2K", 1600: "2.5K",
+                2160: "4K", 4320: "8K" };
     return map[h] || (h + "P");
+  }
+
+  // 选的分辨率比显示器高 -> 只是放大，给出提示
+  function updateHeightTip() {
+    var el = document.getElementById("height-tip");
+    if (!el) return;
+    var srv = state.server || {};
+    var dispH = srv.h || 0, dispW = srv.w || 0;
+    var h = state.targetH || 0;
+    if (h > 0 && dispH > 0 && h > dispH) {
+      el.textContent = "当前显示器是 " + dispW + "×" + dispH + "，选 " + heightLabel(h) + " 只是放大，不会更清晰。";
+      el.style.display = "block";
+    } else if (h > 0 && dispH > 0 && h === dispH) {
+      el.textContent = "和显示器分辨率一致。";
+      el.style.display = "block";
+    } else if (h > 0 && dispH === 0) {
+      el.textContent = "需要一台对应分辨率的显示器才有意义。";
+      el.style.display = "block";
+    } else {
+      el.style.display = "none";
+    }
   }
 
   function syncPanel(quality, scale, fps, height, notify) {
@@ -1190,6 +1277,7 @@
       document.getElementById("v-height").textContent = heightLabel(height);
       syncBtnGroup("height-btns", "data-h", height);
       document.getElementById("s-scale").disabled = (height > 0);
+      updateHeightTip();
     }
   }
 
@@ -1231,6 +1319,31 @@
     debounce.f = setTimeout(function () { send({ t: "fps", v: v }); }, 200);
   });
 
+  // 低延迟模式开关
+  (function bindLatency() {
+    var wrap = document.getElementById("latency-btns");
+    if (!wrap) return;
+    function sync() {
+      var btns = wrap.getElementsByTagName("button");
+      for (var i = 0; i < btns.length; i++) {
+        var v = btns[i].getAttribute("data-ll");
+        btns[i].className = (v === (state.lowLatency ? "1" : "0")) ? "on" : "";
+      }
+      var el = document.getElementById("v-ll");
+      if (el) el.textContent = state.lowLatency ? "开" : "关";
+    }
+    wrap.addEventListener("click", function (ev) {
+      var t = ev.target;
+      while (t && t !== wrap && t.tagName !== "BUTTON") { t = t.parentNode; }
+      if (!t || t === wrap) return;
+      state.lowLatency = (t.getAttribute("data-ll") === "1");
+      pendingBlob = null;
+      try { localStorage.setItem("pmLowLatency", state.lowLatency ? "1" : "0"); } catch (e) {}
+      sync();
+    });
+    sync();
+  })();
+
   // 分辨率档位
   document.getElementById("height-btns").addEventListener("click", function (ev) {
     var t = ev.target;
@@ -1244,6 +1357,7 @@
     state.targetH = h;
     document.getElementById("v-height").textContent = heightLabel(h);
     document.getElementById("s-scale").disabled = (h > 0);
+    updateHeightTip();
   });
 
   // 画质预设
@@ -1293,6 +1407,7 @@
     var applied = { fit: "完整", fill: "铺满", stretch: "拉伸" };
     lines.push("画面显示: " + (fitName[state.fitMode] || "自动") +
                "（实际 " + (applied[state.fitApplied] || "完整") + "）");
+    lines.push("屏幕刷新: 约 " + rafHz + " Hz · 低延迟 " + (state.lowLatency ? "开" : "关"));
     infoEl.textContent = lines.join("\n");
   }
   setInterval(renderInfo, 1500);
